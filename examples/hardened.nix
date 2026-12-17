@@ -1,7 +1,7 @@
 # Two long-running services, a web server and a metrics exporter, sharing one
 # set of sandboxing options. Settings are plain attribute sets, so sharing
 # them takes nothing more than `//`.
-{ pkgs, systemd }:
+{ pkgs, systemd, ... }:
 let
   inherit (pkgs.lib) getExe getExe';
 
@@ -36,9 +36,7 @@ let
     RestartSec = "2s";
   };
 in
-systemd.buildUnits {
-  inherit pkgs;
-  name = "example-hardened";
+{
   units = {
     "web.service" = {
       Unit = {

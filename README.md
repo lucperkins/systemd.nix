@@ -24,30 +24,31 @@ systemd then logs a warning, ignores both lines, and runs your service with no m
 
 ## Usage
 
-Build a package of units:
+You define units in [modules], and `buildUnits` turns them into a package:
 
 ```nix
 {
   inputs.systemd-nix.url = "..."; # wherever you keep this repo
 
   outputs = inputs: {
-    packages.x86_64-linux.default =
-      let
-        pkgs = inputs.systemd-nix.inputs.nixpkgs.legacyPackages.x86_64-linux;
-        systemd = inputs.systemd-nix.lib.forSystemd pkgs.systemd;
-      in
-      systemd.buildUnits {
-        inherit pkgs;
-        units."hello.service" = {
-          Service.ExecStart = pkgs.lib.getExe pkgs.hello;
-          Install.WantedBy = "multi-user.target";
-        };
-      };
+    packages.x86_64-linux.default = inputs.systemd-nix.lib.buildUnits {
+      pkgs = inputs.systemd-nix.inputs.nixpkgs.legacyPackages.x86_64-linux;
+      modules = [
+        ({ lib, pkgs, ... }: {
+          units."hello.service" = {
+            Service.ExecStart = lib.getExe pkgs.hello;
+            Install.WantedBy = "multi-user.target";
+          };
+        })
+      ];
+    };
   };
 }
 ```
 
-Or use the NixOS module:
+It checks your units against the systemd in `pkgs`, then runs `systemd-analyze verify` on the result.
+
+On NixOS, import the module and put the same options under `systemd-nix`:
 
 ```nix
 {
@@ -73,17 +74,40 @@ Sections and directives use [systemd's own names][directives].
 * `null` leaves the directive out.
 * `%` specifiers work in strings. `Environment = { NAME = "value"; }` and `exec` escape them.
 
+## Options
+
+| Option                             | What it does                               |
+| :--------------------------------- | :----------------------------------------- |
+| `units."name.service"`             | Defines a unit                             |
+| `dropIns."name.service".<drop-in>` | Adds settings to a unit defined elsewhere  |
+| `user.units`, `user.dropIns`       | The same, for users' own systemd instances |
+| `assertions`, `warnings`           | Your own checks, as in NixOS               |
+
+Your modules can declare options of their own, and `mkForce`, `mkDefault`, and `mkIf` work on every directive.
+When something is wrong, you get one report that covers every unit and names the file that set each bad value.
+
+Some mistakes only show up when you look at all the units together.
+These are errors:
+
+* Two sockets that listen on the same address
+* Units that wait for each other in a circle
+* An alias that another unit already uses
+
+A timer, socket, or path that starts a unit you haven't defined is a warning.
+
 ## Functions
 
-| Function                                   | Returns                                                           |
-| :----------------------------------------- | :---------------------------------------------------------------- |
-| `mkUnit name settings`                     | A unit's `text`, or an error that lists every problem             |
-| `mkDropIn name settings`                   | The same, for a drop-in                                           |
-| `checkUnit name settings`                  | The problems as data, without throwing                            |
-| `buildUnits { pkgs, units, dropIns, ... }` | A package of units that `systemd-analyze verify` has also checked |
-| `exec [ program arg ... ]`                 | A command line with each argument quoted and escaped              |
-| `escapePath path`                          | The unit name for a mount path                                    |
-| `forSystemd package`, `forVersion 257`     | This library for another systemd version, from 255 to 262         |
+| Function                            | Returns                                                   |
+| :---------------------------------- | :-------------------------------------------------------- |
+| `buildUnits { pkgs, modules, ... }` | A package of units                                        |
+| `evalUnits { modules, ... }`        | The checked units as data, with nothing to build          |
+| `mkUnit name settings`              | One unit's `text`, without modules                        |
+| `checkUnit name settings`           | One unit's problems as data, without throwing             |
+| `exec [ program arg ... ]`          | A command line with each argument quoted and escaped      |
+| `escapePath path`                   | The unit name for a mount path                            |
+| `forVersion 257`                    | This library for another systemd version, from 255 to 262 |
+
+Modules also get this library as the `systemd` argument, so you can write `systemd.exec`.
 
 ## How it works
 
@@ -100,5 +124,6 @@ To add a version, put its hash in `flake.nix` and run `nix run`.
 * It only partly checks a few values, such as mount options. `lib.schema.unchecked` lists them.
 
 [directives]: https://www.freedesktop.org/software/systemd/man/latest/systemd.directives.html
+[modules]: https://nixos.org/manual/nixos/stable/#sec-writing-modules
 [nixos]: https://nixos.org
 [systemd]: https://systemd.io

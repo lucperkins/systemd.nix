@@ -1,13 +1,10 @@
 # Two services run by each user's own systemd instance.
-{ pkgs, systemd }:
+{ pkgs, systemd, ... }:
 let
   inherit (pkgs.lib) getExe getExe';
 in
-systemd.buildUnits {
-  inherit pkgs;
-  name = "example-user";
-  scope = "user";
-  units = {
+{
+  user.units = {
     "syncthing.service" = {
       Unit.Description = "Sync files between devices";
       Service = {

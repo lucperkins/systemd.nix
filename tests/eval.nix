@@ -20,6 +20,21 @@ let
       modules = [ { options.units = lib.mkOption { type = s.types.units; }; } ] ++ configs;
     }).config.units;
 
+  # The report of evaluating modules, as data.
+  inspect = modules: (lib.evalModules { modules = [ s.module ] ++ modules; }).config.problems;
+  reportOf =
+    modules:
+    let
+      p = inspect modules;
+    in
+    map (
+      e:
+      "${e.unit}: ${e.message}"
+      + lib.optionalString (e.files != [ ]) " (${lib.concatStringsSep ", " e.files})"
+    ) p.errors
+    ++ map (m: "assertion: ${m}") p.assertions;
+  problems = units: reportOf [ { inherit units; } ];
+
   tests = {
     testEveryParserHasAValidator = {
       expr = lib.genAttrs (map toString s.supportedVersions) (
@@ -282,6 +297,129 @@ let
           MemoryMax = "2G";
         };
       };
+    };
+    # One report for everything, naming the file that set each value.
+    testReport = {
+      expr = reportOf [
+        {
+          _file = "/one.nix";
+          units."a.service".Service = {
+            ExecStart = "/bin/a";
+            MemoryMax = "10MB";
+            RestartSec = lib.mkDefault "banana";
+          };
+          user.units."b.service".Servce.ExecStart = "/bin/b";
+        }
+        {
+          _file = "/two.nix";
+          units = lib.mkIf true {
+            "a.service" = lib.mkMerge [ { Service.ProtectHoem = true; } ];
+          };
+          dropIns."c.service".d.Service.TasksMax = "lots";
+        }
+        {
+          _file = "/three.nix";
+          units."a.service".Service.MemoryMax = lib.mkForce "20MB";
+          assertions = [
+            {
+              assertion = false;
+              message = "no";
+            }
+          ];
+        }
+      ];
+      expected = [
+        "a.service: [Service] MemoryMax=: `20MB`: expected a size such as 512M or 1.5G (suffixes are K, M, G, T, P, E, not MB or MiB) (/three.nix)"
+        "a.service: [Service] ProtectHoem=: unknown directive; did you mean `ProtectHome=`? (/two.nix)"
+        "a.service: [Service] RestartSec=: `banana`: expected a time span such as 30s, 1h 30min or infinity (/one.nix)"
+        "c.service, drop-in d: [Service] TasksMax=: `lots`: expected a positive integer, a percentage or infinity (/two.nix)"
+        "b.service (user): [Servce] is not a section of a service unit; did you mean `Service`? (/one.nix)"
+        "assertion: no"
+      ];
+    };
+    testUnitsThatClash = {
+      expr = problems {
+        "a.service" = service { ExecStart = "/a"; } // {
+          Unit.After = "b.service";
+          Install.Alias = "z.service";
+        };
+        "b.service" = service { ExecStart = "/b"; } // {
+          Unit.After = "c.service";
+          Install.Alias = "z.service c.service";
+        };
+        "c.service" = service { ExecStart = "/c"; } // {
+          Unit.Before = "a.service";
+          Unit.After = "a.service";
+        };
+        "d.service" = service { ExecStart = "/d"; } // {
+          Unit.After = "a.service";
+        };
+        "a.socket".Socket.ListenStream = 80;
+        "b.socket".Socket.ListenStream = [
+          81
+          80
+        ];
+      };
+      expected = [
+        "a.service: [Install] Alias=z.service is also claimed by b.service"
+        "b.service: [Install] Alias=z.service is also claimed by a.service"
+        "b.service: [Install] Alias=c.service is also the name of a unit"
+        "a.socket: [Socket] ListenStream=80 is also used by b.socket"
+        "b.socket: [Socket] ListenStream=80 is also used by a.socket"
+        "a.service: ordering cycle: a.service after b.service after c.service after a.service"
+      ];
+    };
+    testSharedSocketsAreFine = {
+      expr = problems {
+        "a.service" = service { };
+        "b.service" = service { };
+        "a.socket".Socket = {
+          ListenStream = 80;
+          ReusePort = true;
+        };
+        "b.socket".Socket = {
+          ListenStream = 80;
+          ReusePort = true;
+        };
+      };
+      expected = [ ];
+    };
+    testMissingTrigger = {
+      expr =
+        (inspect [
+          {
+            units = {
+              "a.timer".Timer.OnCalendar = "daily";
+              "b@x.timer".Timer.OnCalendar = "daily";
+              "b@.service" = service { };
+              "c.socket".Socket = {
+                ListenStream = 1;
+                Accept = true;
+              };
+              "c@.service" = service { };
+            };
+          }
+        ]).warnings;
+      expected = [ "a.timer: starts a.service, which is not defined here" ];
+    };
+    testModuleOptions = {
+      expr =
+        (s.evalUnits {
+          modules = [
+            (
+              { config, systemd, ... }:
+              {
+                options.port = lib.mkOption { type = lib.types.port; };
+                config.units."a.service".Service.ExecStart = systemd.exec [
+                  "/bin/a"
+                  config.port
+                ];
+              }
+            )
+            { port = 80; }
+          ];
+        }).units."a.service".text;
+      expected = "[Service]\nExecStart=/bin/a 80\n";
     };
     testModuleRejects = {
       expr =

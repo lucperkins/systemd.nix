@@ -3,13 +3,11 @@
 #   echo    one service instance per connection (Accept=yes)
 #   proxy   one service for all connections, which brings up a backend that
 #           knows nothing about socket activation
-{ pkgs, systemd }:
+{ pkgs, systemd, ... }:
 let
   inherit (pkgs.lib) getExe getExe';
 in
-systemd.buildUnits {
-  inherit pkgs;
-  name = "example-socket-activation";
+{
   units = {
     "echo.socket" = {
       Unit.Description = "Echo socket";

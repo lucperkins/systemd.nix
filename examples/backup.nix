@@ -1,6 +1,6 @@
 # Three oneshot services: dump the database, upload the dump, and prune old
 # backups. One timer runs the first two every night, another prunes weekly.
-{ pkgs, systemd }:
+{ pkgs, systemd, ... }:
 let
   inherit (pkgs.lib) getExe getExe';
 
@@ -10,9 +10,7 @@ let
     RESTIC_PASSWORD_FILE = "/etc/restic/password";
   };
 in
-systemd.buildUnits {
-  inherit pkgs;
-  name = "example-backup";
+{
   units = {
     "backup-dump.service" = {
       Unit = {

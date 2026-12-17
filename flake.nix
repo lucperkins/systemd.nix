@@ -55,9 +55,10 @@
         lib.mapAttrs' (
           file: _:
           lib.nameValuePair "example-${lib.removeSuffix ".nix" file}" (
-            import (./examples + "/${file}") {
+            inputs.self.lib.buildUnits {
               pkgs = linuxPkgs;
-              systemd = inputs.self.lib.forSystemd linuxPkgs.systemd;
+              name = "example-${lib.removeSuffix ".nix" file}";
+              modules = [ (./examples + "/${file}") ];
             }
           )
         ) (builtins.readDir ./examples);
@@ -104,7 +105,7 @@
           };
           build = import ./tests/build.nix {
             inherit pkgs;
-            systemdLib = inputs.self.lib.forSystemd pkgs.systemd;
+            systemdLib = inputs.self.lib;
           };
           examples = pkgs.linkFarm "examples" (examples pkgs);
           nixos = import ./tests/nixos.nix {

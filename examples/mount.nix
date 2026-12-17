@@ -1,15 +1,13 @@
 # A disk mounted on first use, and two services that need it. systemd requires
 # mount units to be named after their path, which escapePath takes care of.
-{ pkgs, systemd }:
+{ pkgs, systemd, ... }:
 let
   inherit (pkgs.lib) getExe getExe';
 
   where = "/data/my-disk";
   name = systemd.escapePath where;
 in
-systemd.buildUnits {
-  inherit pkgs;
-  name = "example-mount";
+{
   units = {
     "${name}.mount" = {
       Unit.Description = "Data disk";

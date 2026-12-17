@@ -1,10 +1,12 @@
 # The public library. See README.md for a tour.
 {
   lib,
-  # systemd version to validate against
-  version ? 262,
-}:
+  # systemd version to validate against. Without one, buildUnits goes by the
+  # systemd it's given, and everything else by the newest version.
+  version ? null,
+}@args:
 let
+  version = if args.version or null == null then 262 else args.version;
   str = import ./strings.nix { inherit lib; };
   g = import ./grammar.nix { inherit lib; };
   loadSchema = import ./schema.nix { inherit lib; };
@@ -324,22 +326,46 @@ let
         what:
         concatLists (
           mapAttrsToList (
-            s: ds: concatLists (mapAttrsToList (d: r: map (m: "[${s}] ${d}=: ${m}") r.${what}) ds)
+            s: ds:
+            concatLists (
+              mapAttrsToList (
+                d: r:
+                map (m: {
+                  path = [
+                    s
+                    d
+                  ];
+                  message = "[${s}] ${d}=: ${m}";
+                }) r.${what}
+              ) ds
+            )
           ) checked
         );
+      whole = map (message: {
+        path = [ ];
+        inherit message;
+      });
+      messages = map (p: p.message);
 
       sectionErrors = concatMap (
         s:
-        if isExtension s && extensionNameError s != null then
-          [ "[${s}]: ${extensionNameError s}" ]
-        else if elem s valid then
-          [ ]
-        else if elem s allowed || isExtension s then
-          [ "[${s}] must be an attribute set of directives" ]
-        else if elem s (concatLists (lib.attrValues typeSections)) then
-          [ "[${s}] is not allowed in a ${type} unit" ]
-        else
-          [ "[${s}] is not a section of a ${type} unit${str.didYouMean allowed s}" ]
+        map
+          (message: {
+            path = [ s ];
+            inherit message;
+          })
+          (
+            if isExtension s && extensionNameError s != null then
+              [ "[${s}]: ${extensionNameError s}" ]
+            else if elem s valid then
+              [ ]
+            else if elem s allowed || isExtension s then
+              [ "[${s}] must be an attribute set of directives" ]
+            else if elem s (concatLists (lib.attrValues typeSections)) then
+              [ "[${s}] is not allowed in a ${type} unit" ]
+            else
+              [ "[${s}] is not a section of a ${type} unit${str.didYouMean allowed s}" ]
+          )
       ) given;
 
       # Everything assigned since the last reset.
@@ -367,26 +393,34 @@ let
         optional (ls != [ ]) "[${s}]\n${lib.concatStrings ls}";
     in
     if !supported then
-      {
+      rec {
         errors = [
-          (
+          "name: ${
             if parsed == null then
-              "name: ${toString (g.unitName name)}"
+              toString (g.unitName name)
             else
-              "name: ${type} units cannot be configured through unit files"
-          )
+              "${type} units cannot be configured through unit files"
+          }"
         ];
+        problems = whole errors;
         warnings = [ ];
         text = null;
       }
     else
-      {
+      rec {
+        # `path` says which directive a problem is about, so that modules can
+        # say which file set it.
+        #
         # Cross-directive rules would only add noise on top of broken values.
-        errors = directiveErrors ++ optionals (!dropIn && directiveErrors == [ ]) crossChecks.errors;
-        warnings = collect "warnings" ++ optionals (!dropIn && directiveErrors == [ ]) crossChecks.warnings;
+        problems =
+          directiveErrors ++ optionals (!dropIn && directiveErrors == [ ]) (whole crossChecks.errors);
+        errors = messages problems;
+        warnings =
+          messages (collect "warnings") ++ optionals (!dropIn && directiveErrors == [ ]) crossChecks.warnings;
         text = concatStringsSep "\n" (
           concatMap renderSection (filter (s: elem s valid) allowed ++ filter isExtension valid)
         );
+        inherit get;
         install = lib.genAttrs [ "WantedBy" "RequiredBy" "UpheldBy" "Alias" "Also" ] (
           d: concatMap str.words (get "Install" d)
         );
@@ -410,63 +444,130 @@ let
         inherit name settings;
         inherit (r) text install;
       } r.warnings;
-in
-{
-  inherit
-    version
-    escapePath
-    escapeSpecifiers
-    exec
-    checkDirective
-    ;
-  supportedVersions = schema.versions;
 
-  # The same library, validating against another systemd.
-  forVersion =
-    v:
-    import ./. {
-      inherit lib;
-      version = v;
-    };
-  # ...taking the version from a systemd package.
-  forSystemd =
-    systemd:
-    import ./. {
-      inherit lib;
-      version = lib.toInt (lib.versions.major systemd.version);
+  mkTypes =
+    strict:
+    import ./types.nix {
+      inherit lib checkDirective strict;
+      inherit (schema) sections parsers;
     };
 
-  # Everything wrong with a unit, as data: { errors, warnings, text, install }.
-  checkUnit = checkUnit' { };
-  checkDropIn = checkUnit' { dropIn = true; };
-
-  # A validated unit: { name, text, settings, install }. Throws a report
-  # listing every problem when there are any.
-  mkUnit = mk { };
-  # Same, for settings layered over an existing unit: each directive is
-  # checked, but the unit need not be complete.
-  mkDropIn = mk { dropIn = true; };
-
-  # What the schema knows: directive -> parser, and which parsers' values are
-  # accepted without full validation (with the reason).
-  schema = {
-    inherit (schema) sections unchecked;
+  unitsModule = import ./modules.nix {
+    inherit checkUnit' version;
+    types = mkTypes false;
+    checkSet = import ./set.nix { inherit lib; };
+    systemdLib = public;
   };
 
-  types = import ./types.nix {
+  # Evaluate modules and return { config, options, units, dropIns, user }, or
+  # throw one report covering every unit.
+  evalUnits =
+    {
+      modules,
+      specialArgs ? { },
+    }:
+    let
+      eval = lib.evalModules {
+        inherit specialArgs;
+        modules = [ unitsModule ] ++ modules;
+      };
+    in
+    {
+      inherit (eval) config options;
+      inherit (eval.config.result) units dropIns user;
+    };
+
+  public = {
     inherit
-      lib
+      version
+      escapePath
+      escapeSpecifiers
+      exec
       checkDirective
-      sectionsFor
       ;
-    inherit (g) parseUnitName;
-    inherit (schema) sections parsers;
-  };
+    supportedVersions = schema.versions;
 
-  buildUnits = import ./build.nix { inherit lib mk; };
+    # The same library, validating against another systemd.
+    forVersion =
+      v:
+      import ./. {
+        inherit lib;
+        version = v;
+      };
+    # ...taking the version from a systemd package.
+    forSystemd =
+      systemd:
+      import ./. {
+        inherit lib;
+        version = lib.toInt (lib.versions.major systemd.version);
+      };
 
-  # For tests.
-  internal = {
-    inherit schema report;
+    # Everything wrong with a unit, as data: { errors, warnings, text, install }.
+    checkUnit = name: settings: removeAttrs (checkUnit' { } name settings) [ "get" ];
+    checkDropIn = name: settings: removeAttrs (checkUnit' { dropIn = true; } name settings) [ "get" ];
+
+    # A validated unit: { name, text, settings, install }. Throws a report
+    # listing every problem when there are any.
+    mkUnit = mk { };
+    # Same, for settings layered over an existing unit: each directive is
+    # checked, but the unit need not be complete.
+    mkDropIn = mk { dropIn = true; };
+
+    # What the schema knows: directive -> parser, and which parsers' values are
+    # accepted without full validation (with the reason).
+    schema = {
+      inherit (schema) sections unchecked;
+    };
+
+    # Option types for your own modules. These throw on the first bad value.
+    types = mkTypes true;
+
+    # A module declaring `units`, `dropIns`, `user`, `assertions` and `warnings`,
+    # and checking them together.
+    module = unitsModule;
+    inherit evalUnits;
+
+    # A package of the units that `modules` define.
+    buildUnits =
+      {
+        pkgs,
+        modules,
+        specialArgs ? { },
+        systemd ? pkgs.systemd,
+        # Run `systemd-analyze verify` on the result. Needs a Linux builder.
+        verify ? true,
+        name ? "systemd-units",
+      }:
+      let
+        self =
+          if args.version or null == null then
+            import ./. {
+              inherit lib;
+              version = lib.toInt (lib.versions.major systemd.version);
+            }
+          else
+            { inherit evalUnits; };
+        evaluated = self.evalUnits {
+          inherit specialArgs;
+          modules = [ { _module.args.pkgs = lib.mkDefault pkgs; } ] ++ modules;
+        };
+      in
+      import ./build.nix { inherit lib; } {
+        inherit
+          pkgs
+          systemd
+          verify
+          name
+          ;
+        inherit (evaluated) units dropIns user;
+        passthru = evaluated;
+      };
+
+    # For tests.
+    internal = {
+      inherit schema report;
+      buildTree = import ./build.nix { inherit lib; };
+    };
   };
-}
+in
+public

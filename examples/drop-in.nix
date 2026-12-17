@@ -1,6 +1,6 @@
 # Adjust three services that something else provides, without replacing them.
 # The result contains only drop-ins, so it does nothing on its own.
-{ pkgs, systemd }:
+{ pkgs, systemd, ... }:
 let
   alwaysRestart = {
     Unit.StartLimitIntervalSec = 0;
@@ -10,9 +10,7 @@ let
     };
   };
 in
-systemd.buildUnits {
-  inherit pkgs;
-  name = "example-drop-in";
+{
   dropIns = {
     "nginx.service" = {
       restart = alwaysRestart;

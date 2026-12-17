@@ -1,19 +1,26 @@
-# A queue and three workers that use it. The workers are instances of one
-# template; a target groups everything, and a slice caps what they use in total.
-{ pkgs, systemd }:
+# A queue and some workers that use it. The workers are instances of one
+# template; a target groups everything, and a slice caps what they use in
+# total. Like any module, this one can have options of its own.
+{
+  config,
+  lib,
+  pkgs,
+  systemd,
+  ...
+}:
 let
-  inherit (pkgs.lib) getExe';
+  inherit (lib) getExe';
 
-  workers = map (n: "worker@${toString n}.service") [
-    1
-    2
-    3
-  ];
+  workers = map (n: "worker@${toString n}.service") (lib.range 1 config.workers.count);
 in
-systemd.buildUnits {
-  inherit pkgs;
-  name = "example-worker-pool";
-  units = {
+{
+  options.workers.count = lib.mkOption {
+    type = lib.types.ints.between 1 64;
+    default = 3;
+    description = "How many workers to run.";
+  };
+
+  config.units = {
     "queue.service" = {
       Unit = {
         Description = "Job queue";

@@ -3,10 +3,11 @@
 {
   lib,
   checkDirective,
-  sectionsFor,
-  parseUnitName,
   sections,
   parsers,
+  # Throw on the first bad value. ./modules.nix turns this off, because it
+  # checks whole units afterwards and reports everything at once.
+  strict ? true,
 }:
 let
   inherit (lib) types;
@@ -28,7 +29,7 @@ let
           let
             r = checkDirective section name def.value;
           in
-          if r.errors == [ ] then
+          if !strict || r.errors == [ ] then
             def
           else
             throw ''
