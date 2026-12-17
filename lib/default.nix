@@ -172,7 +172,7 @@ let
     ) (builtins.split "%(.)" s);
   specifiersIn = s: filter (c: c != "%") (map lib.head (filter isList (builtins.split "%(.)" s)));
 
-  # Validate one assignment.
+  # Validate one assignment, already reduced to a single line.
   checkAssignment =
     p: s:
     let
@@ -180,11 +180,7 @@ let
       unknown = filter (c: !lib.hasInfix c schema.raw.specifiers) specifiers;
       warning = p.warn s;
       error =
-        if lib.hasInfix "\n" (replaceStrings [ "\\\n" ] [ "" ] s) then
-          "contains a newline, which would end the directive"
-        else if str.matches ".*[^\\](\\\\\\\\)*\\\\|\\\\" (lib.last (lib.splitString "\n" s)) then
-          "ends in a backslash, which would swallow the next line"
-        else if s == "" then
+        if s == "" then
           (if p.empty then null else "must not be empty")
         else if unknown != [ ] then
           "`%${lib.head unknown}` is not a specifier; write `%%` for a literal percent sign"
@@ -200,7 +196,23 @@ let
       warnings = optional (warning != null) warning;
     };
 
+  # systemd ignores these, but they still must not break out of their line.
   isExtension = hasPrefix "X-";
+  extensionNameError =
+    n:
+    if
+      lib.any (c: lib.hasInfix c n) [
+        "\n"
+        "\r"
+        "\\"
+        "["
+        "]"
+        "="
+      ]
+    then
+      "name contains a line break or one of `[ ] = \\`"
+    else
+      null;
 
   unknownDirective =
     section: name:
@@ -238,9 +250,21 @@ let
       }
     else
       let
-        parser = schema.sections.${section}.${name} or null;
-        encoded = encode (if isExtension name then null else parser) v;
-        failed = concatMap (e: optional (e.error != null) e.error) encoded;
+        extension = isExtension section || isExtension name;
+        parser = if extension then null else schema.sections.${section}.${name} or null;
+        encoded = map (
+          e:
+          if e.error != null then
+            e
+          else
+            let
+              l = str.logicalLine e.value;
+            in
+            if l.error == null then ok l.value else bad "`${show e.value}`: ${l.error}"
+        ) (encode parser v);
+        failed =
+          optional (extension && extensionNameError name != null) (extensionNameError name)
+          ++ concatMap (e: optional (e.error != null) e.error) encoded;
         lines = map (e: e.value) encoded;
         p = schema.parsers.${parser};
         results = map (s: checkAssignment p s // { inherit s; }) lines;
@@ -249,21 +273,18 @@ let
       {
         lines = if failed == [ ] then lines else [ ];
         errors =
-          if !isExtension name && parser == null then
+          if !extension && parser == null then
             [ (unknownDirective section name) ]
           else if failed != [ ] then
             failed
-          else if isExtension name then
-            optional (lib.any (lib.hasInfix "\n") lines) "contains a newline"
+          else if extension then
+            [ ]
           else
             optional (!p.list && parser != "removed" && lib.length lines > 1)
               "takes a single value, but got a list of ${toString (lib.length lines)} (systemd would use only the last)"
             ++ concatMap (r: map (prefix r.s) r.errors) results;
         warnings =
-          if isExtension name || parser == null || failed != [ ] then
-            [ ]
-          else
-            concatMap (r: map (prefix r.s) r.warnings) results;
+          if parser == null || failed != [ ] then [ ] else concatMap (r: map (prefix r.s) r.warnings) results;
       };
 
   # --- Units ----------------------------------------------------------------
@@ -294,11 +315,11 @@ let
       supported = type != null && typeSections ? ${type};
       allowed = sectionsFor type;
       given = attrNames settings;
-      valid = filter (s: (elem s allowed || isExtension s) && isAttrs settings.${s}) given;
+      valid = filter (
+        s: (elem s allowed || isExtension s && extensionNameError s == null) && isAttrs settings.${s}
+      ) given;
 
-      checked = lib.genAttrs (filter (s: !isExtension s) valid) (
-        s: lib.mapAttrs (checkDirective s) settings.${s}
-      );
+      checked = lib.genAttrs valid (s: lib.mapAttrs (checkDirective s) settings.${s});
       collect =
         what:
         concatLists (
@@ -309,7 +330,9 @@ let
 
       sectionErrors = concatMap (
         s:
-        if elem s valid then
+        if isExtension s && extensionNameError s != null then
+          [ "[${s}]: ${extensionNameError s}" ]
+        else if elem s valid then
           [ ]
         else if elem s allowed || isExtension s then
           [ "[${s}] must be an attribute set of directives" ]
@@ -339,15 +362,7 @@ let
       renderSection =
         s:
         let
-          ls =
-            if isExtension s then
-              concatLists (
-                mapAttrsToList (
-                  d: v: map (e: "${d}=${e.value}\n") (optionals (v != null) (encode null v))
-                ) settings.${s}
-              )
-            else
-              concatLists (mapAttrsToList (d: r: map (l: "${d}=${l}\n") r.lines) checked.${s});
+          ls = concatLists (mapAttrsToList (d: r: map (l: "${d}=${l}\n") r.lines) checked.${s});
         in
         optional (ls != [ ]) "[${s}]\n${lib.concatStrings ls}";
     in

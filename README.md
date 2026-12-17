@@ -52,6 +52,7 @@ Sections and directives have the names they have in `man systemd.directives`.
 - `null` omits a directive.
 - A list assigns a directive once per element. `[ ]` assigns it the empty value, which is how you say "no capabilities": `CapabilityBoundingSet = [ ]`.
 - `Environment` also takes an attribute set, whose values are passed through literally.
+- A string may span lines the way it can in a unit file, with a `\` at the end of each line but the last. It's written as the single line systemd reads.
 - Strings are otherwise written as they are, so `%` specifiers work. Use `lib.escapeSpecifiers` for text that isn't yours.
 
 ### Functions

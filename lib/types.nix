@@ -28,7 +28,7 @@ let
           let
             r = checkDirective section name def.value;
           in
-          if lib.hasPrefix "X-" section || r.errors == [ ] then
+          if r.errors == [ ] then
             def
           else
             throw ''

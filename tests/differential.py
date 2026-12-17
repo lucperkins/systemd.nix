@@ -36,7 +36,7 @@ for start in range(0, len(cases), BATCH):
         env=env, capture_output=True, text=True, errors="replace",
     )
     for line in run.stderr.splitlines():
-        if m := re.search(r"/t(\d+)\.\w+:2: (.*)", line):
+        if m := re.search(r"/t(\d+)\.\w+:\d+: (.*)", line):
             complaints[int(m[1])].append(m[2])
             seen_output = True
 

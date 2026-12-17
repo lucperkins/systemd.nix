@@ -21,6 +21,64 @@ rec {
   splitOn = re: s: filter isString (split re s);
   words = s: filter (w: w != "") (splitOn "[ \t\n]+" s);
 
+  # A value as the one line systemd makes of it: a trailing backslash joins a
+  # line to the next one, leaving a space, and comments in between are
+  # skipped. Newlines at the very end are dropped, since indented Nix strings
+  # have one. Returns { value, error }; `value` never contains a line break, so
+  # nothing written from it can smuggle in a directive.
+  logicalLine =
+    s:
+    let
+      physical = lib.splitString "\n" (lib.replaceStrings [ "\r\n" ] [ "\n" ] s);
+      # An odd number of trailing backslashes: the last one isn't escaped.
+      continues = l: lib.mod (stringLength (elemAt (match "(.*[^\\])?(\\\\*)" l) 1)) 2 == 1;
+      append =
+        st: l:
+        st
+        // {
+          open = continues l;
+          value = st.value + (if continues l then lib.removeSuffix "\\" l + " " else l);
+        };
+      step =
+        st: raw:
+        let
+          l = elemAt (match "[ \t]*(.*)" raw) 0;
+        in
+        if st.error != null then
+          st
+        else if st.open then
+          (if hasPrefix "#" l || hasPrefix ";" l then st else append st l)
+        else if l == "" then
+          st
+        else
+          st // { error = "contains a newline, which would end the directive"; };
+      joined = foldl' step (append {
+        value = "";
+        error = null;
+      } (lib.head physical)) (lib.tail physical);
+      result =
+        if lib.hasInfix "\n" s || lib.hasInfix "\r" s then
+          joined
+        else
+          {
+            value = s;
+            error = null;
+            open = lib.hasSuffix "\\" s && continues s;
+          };
+    in
+    {
+      inherit (result) value;
+      error =
+        if result.error != null then
+          result.error
+        else if lib.hasInfix "\r" result.value then
+          "contains a carriage return, which would end the directive"
+        else if result.open then
+          "ends in a backslash, which would swallow the next line"
+        else
+          null;
+    };
+
   # Decimal or 0x-prefixed string to integer; null if it isn't one or can't fit.
   toInt =
     s:

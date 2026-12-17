@@ -501,4 +501,18 @@
   "my-ns"
   "my.ns"
   "my ns"
+
+  # Line breaks
+  "yes\n"
+  "1G\n\n"
+  "/bin/true\n"
+  "/bin/true \\\n  --flag \\\n  \"b c\"\n"
+  "/bin/true \\\n  # comment\n  ; comment\n  --flag"
+  "/bin/true \\\n"
+  "/bin/true \\\\\nb"
+  "/bin/true \\\n  a\nb"
+  "/bin/true\nb"
+  "/bin/true\rb"
+  "\nyes"
+  "y\\\nes"
 ]

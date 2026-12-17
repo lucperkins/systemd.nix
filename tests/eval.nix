@@ -113,6 +113,34 @@ let
       ];
     };
 
+    # systemd joins these into one line, and so do we.
+    testContinuationLines = {
+      expr = line "ExecStart" ''
+        /bin/x \
+          --a \
+          # comment
+          "b c"
+      '';
+      expected = [ "/bin/x  --a  \"b c\"" ];
+    };
+
+    # Every way to get a second directive out of one value or name.
+    testLineBreakInjection = {
+      expr = map (u: (s.checkUnit "a.service" (service { } // u)).errors != [ ]) [
+        { Unit.Description = "x\nOnFailure=evil.service"; }
+        { Unit.Description = "x\\\\\nOnFailure=evil.service"; }
+        { Unit.Description = "x\\\n# y\\\nz\nOnFailure=evil.service"; }
+        { Unit.Description = "x\rOnFailure=evil.service"; }
+        { Unit.Description = "x\\"; }
+        { Unit.X-A = "x\nOnFailure=evil.service"; }
+        { Unit."X-A=1\nOnFailure" = "evil.service"; }
+        { X-Mine.A = "x\n[Service]\nUser=root"; }
+        { X-Mine."A=1\n[Service]\nUser" = "root"; }
+        { "X-A]\n[Service".User = "root"; }
+      ];
+      expected = lib.genList (_: true) 10;
+    };
+
     testNewlineInjection = {
       expr = errorsOf "a.service" {
         Unit.Description = "x\n[Service]\nUser=root";
