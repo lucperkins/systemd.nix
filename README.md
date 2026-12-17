@@ -66,6 +66,22 @@ Sections and directives have the names they have in `man systemd.directives`.
 | `escapePath path` | The name systemd requires for a mount unit: `systemd-escape --path` |
 | `types.units`, `types.settings` | Module system types; errors name the file that set the bad value |
 
+### Examples
+
+Each file in [`examples`](./examples) is a package:
+
+| | |
+|---|---|
+| `nix build .#example-backup` | Dump, upload and prune services, run by two timers |
+| `nix build .#example-hardened` | A web server and a metrics exporter sharing sandbox settings |
+| `nix build .#example-socket-activation` | An echo service per connection, and a proxy that starts a backend on demand |
+| `nix build .#example-worker-pool` | A queue and three template instances, with a target and a slice |
+| `nix build .#example-mount` | A disk mounted on first use, and two services that need it |
+| `nix build .#example-drop-in` | Overrides for nginx, Redis and PostgreSQL units defined elsewhere |
+| `nix build .#example-user` | Syncthing and an SSH agent in the user's systemd instance |
+
+They contain Linux units, so building them on macOS takes a Linux builder.
+
 ### NixOS
 
 ```nix
@@ -73,7 +89,7 @@ Sections and directives have the names they have in `man systemd.directives`.
   imports = [ systemd-nix.nixosModules.default ];
 
   systemd-nix.units."hello.service" = {
-    Service.ExecStart = "${pkgs.hello}/bin/hello";
+    Service.ExecStart = lib.getExe pkgs.hello;
     Install.WantedBy = "multi-user.target";
   };
 }
@@ -85,7 +101,7 @@ Units are validated against the systemd your configuration uses, then passed to 
 
 `schema/generate.py` reads systemd's source for the table of directives, the function that parses each one, and the names those functions accept. The result is committed as JSON, one file per version. `lib/parsers.nix` has one validator for each parser function.
 
-To add a version, add its hash to `flake.nix` and run `nix run .#update-schemas`. The `eval` check fails if the new version has a parser with no validator.
+To add a version, add its hash to `flake.nix` and run `nix run`. The `eval` check fails if the new version has a parser with no validator.
 
 The `differential` check runs about 88,000 directive and value pairs through both these validators and `systemd-analyze verify`, and fails on any disagreement not explained in `tests/divergences.nix`. It covers the systemd version in nixpkgs. Other versions share the validators, but are not compared with their own systemd.
 

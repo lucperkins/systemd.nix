@@ -214,7 +214,7 @@ let
       expr =
         builtins.hasContext
           (s.mkUnit "a.service" (service {
-            ExecStart = "${pkgs.hello}/bin/hello";
+            ExecStart = pkgs.lib.getExe pkgs.hello;
           })).text;
       expected = true;
     };

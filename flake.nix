@@ -43,18 +43,44 @@
             } ${version} > $out
           ''
         ) systemdSources;
+
+      # examples/NAME.nix as example-NAME. Units only make sense on Linux, so
+      # macOS builds the Linux ones, which takes a Linux builder.
+      examples =
+        pkgs:
+        let
+          linuxPkgs =
+            if pkgs.stdenv.hostPlatform.isLinux then pkgs else inputs.nixpkgs.legacyPackages.aarch64-linux;
+        in
+        lib.mapAttrs' (
+          file: _:
+          lib.nameValuePair "example-${lib.removeSuffix ".nix" file}" (
+            import (./examples + "/${file}") {
+              pkgs = linuxPkgs;
+              systemd = inputs.self.lib.forSystemd linuxPkgs.systemd;
+            }
+          )
+        ) (builtins.readDir ./examples);
     in
     {
       lib = mkLib { inherit lib; };
 
       nixosModules.default = import ./nixos/module.nix { inherit mkLib; };
 
-      # nix run .#update-schemas
-      packages = forEachSupportedSystem (pkgs: {
-        update-schemas = pkgs.writeShellApplication {
-          name = "update-schemas";
-          text = lib.concatStrings (
-            lib.mapAttrsToList (v: drv: "install -m 644 ${drv} schema/systemd-${v}.json\n") (schemas pkgs)
+      packages = forEachSupportedSystem examples;
+
+      # `nix run` regenerates ./schema
+      apps = forEachSupportedSystem (pkgs: {
+        default = {
+          type = "app";
+          meta.description = "Regenerate the systemd schemas";
+          program = lib.getExe (
+            pkgs.writeShellApplication {
+              name = "update-schemas";
+              text = lib.concatStrings (
+                lib.mapAttrsToList (v: drv: "install -m 644 ${drv} schema/systemd-${v}.json\n") (schemas pkgs)
+              );
+            }
           );
         };
       });
@@ -80,6 +106,7 @@
             inherit pkgs;
             systemdLib = inputs.self.lib.forSystemd pkgs.systemd;
           };
+          examples = pkgs.linkFarm "examples" (examples pkgs);
           nixos = import ./tests/nixos.nix {
             inherit pkgs;
             inherit (inputs) nixpkgs;

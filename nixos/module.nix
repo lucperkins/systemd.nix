@@ -34,7 +34,7 @@ let
         {
           "hello.service" = {
             Unit.Description = "Say hello";
-            Service.ExecStart = "''${pkgs.hello}/bin/hello";
+            Service.ExecStart = lib.getExe pkgs.hello;
             Install.WantedBy = "multi-user.target";
           };
         }

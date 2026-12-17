@@ -20,7 +20,7 @@ let
     };
   good = system {
     "hello.service" = {
-      Service.ExecStart = "${pkgs.hello}/bin/hello";
+      Service.ExecStart = pkgs.lib.getExe pkgs.hello;
       Install.WantedBy = "multi-user.target";
     };
   };
@@ -29,7 +29,7 @@ in
 assert !(builtins.tryEval (builtins.deepSeq bad.config.systemd.units null)).success;
 pkgs.runCommand "nixos-test" { } ''
   units=${good.config.environment.etc."systemd/system".source}
-  grep -q '^ExecStart=${pkgs.hello}/bin/hello$' $units/hello.service
+  grep -q '^ExecStart=${pkgs.lib.getExe pkgs.hello}$' $units/hello.service
   test -e $units/multi-user.target.wants/hello.service
   touch $out
 ''
