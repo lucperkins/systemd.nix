@@ -6,7 +6,7 @@ It catches invalid directives and values when Nix evaluates your config, before 
 ```nix
 mkUnit "hello.service" {
   Service = {
-    ExecStart = "/bin/hello";
+    ExecStart = lib.getExe pkgs.hello;
     ProtectHoem = true;
     MemoryMax = "10MB";
   };
