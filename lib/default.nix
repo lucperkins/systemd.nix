@@ -32,7 +32,6 @@ let
     concatStringsSep
     filter
     hasPrefix
-    hasSuffix
     mapAttrsToList
     optional
     optionals

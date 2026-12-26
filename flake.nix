@@ -42,6 +42,12 @@
                 treefmt --ci --tree-root source source
                 touch $out
               '';
+          # Leaves function arguments alone: it doesn't see `args.version` as a use
+          # of `version`, and the examples all take the same ones.
+          deadnix = pkgs.runCommand "deadnix" { nativeBuildInputs = [ pkgs.deadnix ]; } ''
+            deadnix --fail --no-lambda-pattern-names ${inputs.self}
+            touch $out
+          '';
           statix = pkgs.runCommand "statix" { nativeBuildInputs = [ pkgs.statix ]; } ''
             statix check ${inputs.self}
             touch $out

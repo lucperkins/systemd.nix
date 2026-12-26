@@ -3,7 +3,6 @@
 # refused by systemd at load time; `warnings` are things it logs and ignores.
 { lib }:
 let
-  str = import ./strings.nix { inherit lib; };
   inherit (builtins) elem length;
   inherit (lib) optional;
 
