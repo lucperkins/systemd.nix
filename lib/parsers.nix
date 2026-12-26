@@ -298,6 +298,106 @@ let
       m = match "([|]?[ \t]*!?[ \t]*)(.*)" s;
     in
     check (elemAt m 1);
+  conditionOf = check: {
+    check = condition check;
+    list = true;
+    specifiers = "any";
+  };
+
+  # parse_compare_operator(), optionally with the operators for glob patterns
+  compareOperator = "(<=|>=|<>|==|!=|<|>|=)";
+  matchOperator = "([$]=|![$]=|<=|>=|<>|==|!=|<|>|=)";
+  # `>=4G`, or just `4G`
+  compared =
+    check: s:
+    let
+      m = match "${compareOperator}?[ \t]*([^<>=! \t].*)?" s;
+    in
+    check (if m == null || elemAt m 1 == null then "" else elemAt m 1);
+
+  # condition_test_architecture_parameter()
+  conditionArchitecture =
+    s:
+    let
+      # What everybody else calls them.
+      others = {
+        aarch64 = "arm64";
+        amd64 = "x86-64";
+        i686 = "x86";
+      };
+    in
+    if others ? ${s} then
+      "unknown architecture; did you mean `${others.${s}}`?"
+    else
+      member "architecture" ([ "native" ] ++ schema.conditions.architectures) s;
+
+  # condition_test_version_cmp()
+  versions =
+    s:
+    let
+      ws = str.quotedWords s;
+      bare = matches "${matchOperator}[ \t]*";
+      # Only the first operator may be separated from its version.
+      rest = if length ws > 1 && bare (head ws) then tail (tail ws) else ws;
+      quotes = str.quoteError { cunescape = false; } s;
+    in
+    if quotes != null then
+      quotes
+    else
+      expect "a version right after each operator, such as `>=6.1 <7`" (!(lib.any bare rest));
+
+  # condition_test_psi()
+  pressure = {
+    # Not expanded for us, because of the `%/` in `10%/1min`.
+    check = condition (
+      s:
+      let
+        s' = lib.replaceStrings [ "%%" ] [ "%" ] s;
+        m = match "(([^:]*):)?[ \t]*([^:/ \t]*)[ \t]*(/[ \t]*(.*))?" s';
+      in
+      if matches ".*%[A-Za-z].*" s' then
+        null
+      else if m == null then
+        "expected [SLICE:]PERCENTAGE[/TIMESPAN], such as `user.slice:50%/1min`"
+      else
+        firstError [
+          (if elemAt m 1 == null || elemAt m 1 == "" then null else g.unitNameOf [ "slice" ] (elemAt m 1))
+          (expect "a percentage from 0% to 100%" (g.isPercent (elemAt m 2)))
+          (
+            if elemAt m 3 == null || elemAt m 4 == "" then
+              null
+            else
+              member "time span" [
+                "10sec"
+                "1min"
+                "5min"
+              ] (elemAt m 4)
+          )
+        ]
+    );
+    list = true;
+  };
+
+  # condition_test_firmware()
+  firmware =
+    s:
+    let
+      smbios = match "smbios-field[(]([^!<=>$/]+)${matchOperator}(.*)[)]" s;
+    in
+    if
+      elem s [
+        "uefi"
+        "device-tree"
+      ]
+      || matches "device-tree-compatible[(].+[)]" s
+    then
+      null
+    else if hasPrefix "smbios-field(" s then
+      expect "a field, an operator and a value, such as `smbios-field(board_name = \"Custom Board\")`" (
+        smbios != null && length (str.quotedWords (elemAt smbios 2)) == 1
+      )
+    else
+      "expected one of uefi, device-tree, device-tree-compatible(...), smbios-field(...)";
 
   directoryEntry =
     s:
@@ -617,11 +717,96 @@ mapAttrs (_: v: defaults // v) (
       list = true;
       specifiers = "path";
     };
-    unit_condition_string = {
-      check = condition (_: null);
-      list = true;
-      specifiers = "any";
-    };
+
+    # condition_test_*(): systemd only looks at these when the unit starts, and
+    # then takes most mistakes to mean that the condition isn't met.
+    "condition:ACPower" = conditionOf g.boolean;
+    "condition:Architecture" = conditionOf conditionArchitecture;
+    "condition:CPUFeature" =
+      conditionOf (s: if lib.hasInfix "." s then conditionArchitecture (head (splitOn "[.]" s)) else null)
+      // {
+        unchecked = "names of CPU features";
+      };
+    "condition:CPUPressure" = pressure;
+    "condition:CPUs" = conditionOf (compared g.unsigned);
+    "condition:Capability" = conditionOf capability;
+    "condition:ControlGroupController" = conditionOf (
+      s:
+      if s == "v1" || s == "v2" then
+        null
+      else if words s == [ ] then
+        "expected a controller"
+      else
+        each (member "controller" schema.conditions.cgroupControllers) (words s)
+    );
+    "condition:Credential" = conditionOf g.credentialName;
+    "condition:Environment" = conditionOf (
+      s: expect "a variable, or an assignment such as NAME=value" (g.isEnvName (head (splitOn "=" s)))
+    );
+    "condition:Firmware" = conditionOf firmware;
+    "condition:FirstBoot" = conditionOf g.boolean;
+    "condition:Fraction" = conditionOf (
+      s:
+      let
+        ws = words s;
+      in
+      expect "a percentage, optionally after a tag, such as `my-rollout 10%`" (
+        length ws >= 1 && length ws <= 2 && g.isPercent (lib.last ws)
+      )
+    );
+    "condition:Group" = conditionOf g.userName;
+    # A host name pattern, or an ID.
+    "condition:Host" = conditionOf (_: null);
+    "condition:IOPressure" = pressure;
+    "condition:KernelCommandLine" = conditionOf (_: null);
+    "condition:KernelModuleLoaded" = conditionOf (
+      s: expect "the name of a kernel module, without `.ko`" (matches "[A-Za-z0-9_-]+" s)
+    );
+    "condition:KernelVersion" = conditionOf versions;
+    # A pattern.
+    "condition:MachineTag" = conditionOf (_: null);
+    "condition:Memory" = conditionOf (compared g.size);
+    "condition:MemoryPressure" = pressure;
+    "condition:OSRelease" = conditionOf (
+      eachQuoted (
+        w:
+        expect "a field, an operator and a value without spaces around it, such as `VERSION_ID>=26.05`" (
+          matches "[A-Za-z_][A-Za-z0-9_]*${matchOperator}[^ \t].*" w
+        )
+      )
+    );
+    "condition:Security" = conditionOf (member "security feature" schema.conditions.security);
+    "condition:User" = conditionOf (s: if s == "@system" then null else g.userName s);
+    "condition:Version" = conditionOf (
+      s:
+      let
+        m = match "(systemd|glibc|kernel)([!<=>$ \t].*)?" s;
+      in
+      versions (
+        if m == null then
+          s
+        else if elemAt m 1 == null then
+          ""
+        else
+          elemAt m 1
+      )
+    );
+    "condition:Virtualization" = conditionOf (
+      s:
+      if g.isBoolean s then
+        null
+      else if s == "none" then
+        "never true; write `no` to check for bare metal"
+      else
+        member "kind of virtualization" (
+          [
+            "vm"
+            "container"
+            "private-users"
+          ]
+          ++ lib.remove "none" schema.conditions.virtualizations
+        ) s
+    );
 
     # object_tag_is_valid()
     tags = {

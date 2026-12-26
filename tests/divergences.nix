@@ -8,7 +8,9 @@ let
   has = s: lib.hasInfix s value;
 in
 # --- Stricter than systemd
-if
+if strict && lib.hasPrefix "condition:" parser then
+  "systemd only looks at conditions when the unit starts; see conditions.nix"
+else if
   strict
   && lib.elem parser [
     "unit_deps"

@@ -38,6 +38,10 @@
             inherit pkgs;
             systemdLib = systemd-nix.lib.forSystemd pkgs.systemd;
           };
+          conditions = import ./conditions.nix {
+            inherit pkgs;
+            systemdLib = systemd-nix.lib.forSystemd pkgs.systemd;
+          };
           build = import ./build.nix {
             inherit pkgs;
             systemdLib = systemd-nix.lib;

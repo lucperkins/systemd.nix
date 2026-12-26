@@ -89,6 +89,8 @@ let
         else
           "rlimit:number"
       )
+    else if parser == "unit_condition_string" then
+      "condition:${lib.removePrefix "Assert" (lib.removePrefix "Condition" name)}"
     else if name == "DefaultInstance" then
       "install:instance"
     else

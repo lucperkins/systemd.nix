@@ -119,6 +119,43 @@ let
       ];
     };
 
+    testConditions = {
+      expr = errorsOf "a.service" (
+        service { }
+        // {
+          Unit = {
+            ConditionVirtualization = [
+              "!container"
+              "|vm"
+              "bogus"
+            ];
+            ConditionArchitecture = "aarch64";
+            AssertSecurity = "selinuxx";
+            ConditionMemoryPressure = [
+              "user.slice:50%/1min"
+              "user.service:50%"
+            ];
+            ConditionControlGroupController = [
+              "cpu memory"
+              "cpu memry"
+            ];
+            ConditionKernelCommandLine = "anything=goes";
+          };
+        }
+      );
+      expected = [
+        "[Unit] AssertSecurity=: `selinuxx`: expected one of selinux, smack, apparmor, audit, ima, tomoyo, uefi-secureboot, tpm2, cvm, measured-uki, measured-os"
+        "[Unit] ConditionArchitecture=: `aarch64`: unknown architecture; did you mean `arm64`?"
+        "[Unit] ConditionControlGroupController=: `cpu memry`: `memry`: expected one of cpu, cpuacct, cpuset, io, blkio, memory, devices, pids, bpf-firewall, bpf-devices, bpf-foreign, bpf-socket-bind, bpf-restrict-network-interfaces, bpf-bind-network-interface"
+        "[Unit] ConditionMemoryPressure=: `user.service:50%`: expected the name of a slice unit"
+        "[Unit] ConditionVirtualization=: `bogus`: unknown kind of virtualization"
+      ];
+    };
+    testUncheckedConditions = {
+      expr = lib.filter (lib.hasPrefix "condition:") (lib.attrNames s.schema.unchecked);
+      expected = [ "condition:CPUFeature" ];
+    };
+
     testNewerDirective = {
       expr = (s.forVersion 255).checkUnit "a.service" (service {
         PrivatePIDs = true;

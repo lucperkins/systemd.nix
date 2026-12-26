@@ -122,11 +122,29 @@ const HAND_WRITTEN = {
   io_uring_filter: io_uring_op
 }
 
-def enums [c_source: string]: nothing -> record {
-  let tables = $c_source
-    | parse --regex '(?s)static const char\s*\*\s*const (?<key>\w+)_table\[[^\]]*\] = \{(?<body>.*?)\};'
-    | each {|table| { key: $table.key, value: ($table.body | find-all '\]\s*=\s*"(?<x>[^"]*)"') } }
-    | to-sorted-record
+# The strings in every `static const char *const NAME_table[]`, by NAME.
+def string-tables [c_source: string]: nothing -> record {
+  $c_source
+  | parse --regex '(?s)static const char\s*\*\s*const (?<key>\w+)_table\[[^\]]*\] = \{(?<body>.*?)\};'
+  | each {|table| { key: $table.key, value: ($table.body | find-all '\]\s*=\s*"(?<x>[^"]*)"') } }
+  | to-sorted-record
+}
+
+# What Condition...= and Assert...= compare names with.
+def conditions [src: path, tables: record]: nothing -> record {
+  {
+    architectures: $tables.architecture
+    cgroupControllers: $tables.cgroup_controller
+    security: ($src
+      | path join shared/condition.c
+      | read
+      | between "static int condition_test_security(" "\n}"
+      | find-all 'streq\(c->parameter, "(?<x>[\w-]+)"\)')
+    virtualizations: $tables.virtualization
+  }
+}
+
+def enums [c_source: string, tables: record]: nothing -> record {
   let booleans = $c_source | find-all 'DEFINE_STRING_TABLE_LOOKUP\w*_WITH_BOOLEAN\w*\((?<x>\w+)'
   let generated = $c_source
     | parse --regex 'DEFINE_CONFIG_PARSE_ENUM\w*\(config_parse_(?<parser>\w+),\s*(?<table>\w+)'
@@ -191,9 +209,11 @@ def main [
     | each { read }
     | str join "\n"
   let table = directive-table $src
+  let tables = string-tables $c_source
 
   {
-    enums: (enums $c_source)
+    conditions: (conditions $src $tables)
+    enums: (enums $c_source $tables)
     exitStatuses: (exit-statuses $src)
     groups: $table.groups
     sections: $table.sections
