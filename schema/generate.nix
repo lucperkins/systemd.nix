@@ -3,8 +3,8 @@
 pkgs.lib.mapAttrs
   (
     version: hash:
-    pkgs.runCommand "systemd-${version}.json" { nativeBuildInputs = [ pkgs.python3 ]; } ''
-      python3 ${./generate.py} ${
+    pkgs.runCommand "systemd-${version}.json" { nativeBuildInputs = [ pkgs.nushell ]; } ''
+      nu --no-config-file ${./generate.nu} ${
         pkgs.fetchFromGitHub {
           owner = "systemd";
           repo = "systemd";
