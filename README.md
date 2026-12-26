@@ -118,7 +118,7 @@ It only does this for the systemd version in Nixpkgs.
 
 The tests have a flake of their own, so run them with `nix flake check ./tests`.
 
-To add a version, put its hash in `schema/generate.nix` and run `nix run`.
+To add a version, put its hash in `schema/generate.nix` and run `nix run ./schema`.
 
 ## Limits
 

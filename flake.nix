@@ -29,27 +29,6 @@
 
       nixosModules.default = import ./nixos/module.nix { inherit mkLib; };
 
-      # `nix run` regenerates ./schema
-      apps = forEachSupportedSystem (
-        { pkgs, system }: {
-          default = inputs.self.apps.${system}.update-schemas;
-          update-schemas = {
-            type = "app";
-            meta.description = "Regenerate the systemd schemas";
-            program = lib.getExe (
-              pkgs.writeShellApplication {
-                name = "update-schemas";
-                text = lib.concatStrings (
-                  lib.mapAttrsToList (v: drv: "install -m 644 ${drv} schema/systemd-${v}.json\n") (
-                    import ./schema/generate.nix { inherit pkgs; }
-                  )
-                );
-              }
-            );
-          };
-        }
-      );
-
       formatter = forEachSupportedSystem ({ pkgs, ... }: pkgs.nixfmt-tree);
     };
 }
