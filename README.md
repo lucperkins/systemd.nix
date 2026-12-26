@@ -62,7 +62,7 @@ On NixOS, import the module and put the same options under `systemd-nix`:
 ```
 
 The [examples](./examples) cover timers, sockets, templates, mounts, drop-ins, sandboxing, and user units.
-Build one with `nix build .#example-backup`.
+They have a flake of their own, so build one with `nix build ./examples#backup`.
 On macOS, that takes a Linux builder.
 
 ## Writing units
@@ -116,7 +116,9 @@ Modules also get this library as the `systemd` argument, so you can write `syste
 The `differential` check runs about 90,000 values through both those validators and `systemd-analyze verify`, and fails if they disagree for a reason not listed in `tests/divergences.nix`.
 It only does this for the systemd version in Nixpkgs.
 
-To add a version, put its hash in `flake.nix` and run `nix run`.
+The tests have a flake of their own, so run them with `nix flake check ./tests`.
+
+To add a version, put its hash in `schema/generate.nix` and run `nix run`.
 
 ## Limits
 
