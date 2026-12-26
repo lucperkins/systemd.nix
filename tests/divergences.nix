@@ -65,7 +65,18 @@ else if parser == "timer:calendar" && has "Europe/" then
   "nixpkgs' systemd looks for time zones in /etc/zoneinfo, which the sandbox lacks"
 else if parser == "personality" then
   "depends on the CPU architecture"
-else if parser == "ip_filter_bpf_progs" then
+else if
+  parser == "ip_filter_bpf_progs"
+  || (
+    !strict
+    && parser == "exec_cpu_sched_policy"
+    && lib.elem value [
+      "7"
+      "007"
+      "ext"
+    ]
+  )
+then
   "depends on the running kernel"
 else
   null

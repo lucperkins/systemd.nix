@@ -452,7 +452,10 @@ mapAttrs (_: v: defaults // v) (
     log_level = required (orNumber 7 (enum "log_level"));
     log_facility = required (orNumber 127 (enum "log_facility"));
     exec_io_class = value (orNumber 7 (enum "exec_io_class"));
-    exec_cpu_sched_policy = value (orNumber 6 (enum "exec_cpu_sched_policy"));
+    # 7 is SCHED_EXT.
+    exec_cpu_sched_policy = value (
+      orNumber (if schema.version >= 260 then 7 else 6) (enum "exec_cpu_sched_policy")
+    );
     ip_tos = value (orNumber 255 (enum "ip_tos"));
     exec_input = {
       check = stdio "exec_input" [ "file" ];
