@@ -23,4 +23,5 @@ pkgs.lib.mapAttrs
     "260" = "sha256-tg3sqC+wRAqkHNwcWGttfvQbgmHoj8zk/tH8bcrRM7c=";
     "261" = "sha256-6IB1ZEQqQ0impwBhCaLZAEgMVkVFU61JDVlGotxNzGQ=";
     "262" = "sha256-oGzFW2dD8abLXBwDczr1hvl712s03CHTUqOz6uPfhmQ=";
+    "263" = "sha256-qBJdW4UvAXhQA2oVX7/aNmh80pNTE2a465nwoxpHjps=";
   }

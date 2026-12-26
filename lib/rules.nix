@@ -44,6 +44,15 @@ let
   );
   oneshot = serviceType == "oneshot";
 
+  # A terminal from the PTY broker (systemd 263) has no device path, so it
+  # can't be mixed with ordinary ones.
+  stdio = map (n: one "Service" n "") [
+    "StandardInput"
+    "StandardOutput"
+    "StandardError"
+  ];
+  broker = lib.any (lib.hasPrefix "broker") stdio;
+
   mountName =
     section: suffix:
     let
@@ -89,7 +98,11 @@ let
         ) "[Service] Type=dbus requires BusName="
         ++ optional (
           serviceType == "forking" && flag "Service" "PrivatePIDs"
-        ) "[Service] PrivatePIDs= is not supported with Type=forking";
+        ) "[Service] PrivatePIDs= is not supported with Type=forking"
+        ++ optional (broker && has "Service" "TTYPath") "[Service] TTYPath= cannot be combined with broker"
+        ++
+          optional (broker && lib.any (lib.hasPrefix "tty") stdio)
+            "[Service] tty and broker cannot be combined in StandardInput=, StandardOutput= and StandardError=";
       warnings =
         optional (
           oneshot && one "Service" "RuntimeMaxSec" "infinity" != "infinity"

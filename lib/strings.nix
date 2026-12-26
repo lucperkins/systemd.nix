@@ -140,8 +140,9 @@ rec {
 
   # Split into words honouring quotes, with the quotes removed. Escapes are
   # kept as written. Only meaningful once quoteError returned null.
-  quotedWords =
-    s:
+  quotedWords = quotedWordsBy " \t\n";
+  quotedWordsBy =
+    separators: s:
     let
       step =
         st: tok:
@@ -149,7 +150,7 @@ rec {
           let
             t = elemAt tok 0;
           in
-          if matches "[ \t\n]+" t then
+          if matches "[${separators}]+" t then
             if st.quote != null then
               st // { cur = st.cur + t; }
             else if st.open then
@@ -194,7 +195,7 @@ rec {
         cur = "";
         open = false;
         quote = null;
-      } (split "([ \t\n]+|\\\\.|\"|')" s);
+      } (split "([${separators}]+|\\\\.|\"|')" s);
     in
     end.done ++ (if end.open then [ end.cur ] else [ ]);
 

@@ -113,6 +113,7 @@ def enums():
         "exec_cpu_sched_policy": "sched_policy",
         "log_level": "log_level",
         "log_facility": "log_facility_unshifted",
+        "io_uring_filter": "io_uring_op",
     }.items():
         if table in string_tables:
             out.setdefault(

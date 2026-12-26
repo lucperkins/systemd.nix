@@ -3,7 +3,7 @@
 version:
 let
   str = import ./strings.nix { inherit lib; };
-  g = import ./grammar.nix { inherit lib; };
+  g = import ./grammar.nix { inherit lib version; };
   inherit (builtins)
     attrNames
     concatLists

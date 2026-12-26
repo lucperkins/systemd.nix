@@ -3,7 +3,7 @@
 # Each one mirrors a parser in systemd's source, named in its comment. They
 # aim to accept exactly what systemd accepts; tests/differential.nix checks
 # that against the real `systemd-analyze verify`.
-{ lib }:
+{ lib, version }:
 let
   str = import ./strings.nix { inherit lib; };
   inherit (builtins)
@@ -50,12 +50,16 @@ rec {
       );
 
   # For list-like values that must be quoted properly before being split.
-  eachQuoted =
-    f: s:
+  eachQuoted = eachSplit str.quotedWords;
+  # Likewise, for lists that may also use commas since systemd 263.
+  eachQuotedOrComma = if version >= 263 then eachSplit (str.quotedWordsBy " \t\n,") else eachQuoted;
+  wordsOrComma = if version >= 263 then s: words (lib.replaceStrings [ "," ] [ " " ] s) else words;
+  eachSplit =
+    split: f: s:
     let
       q = str.quoteError { cunescape = false; } s;
     in
-    if q != null then q else each f (str.quotedWords s);
+    if q != null then q else each f (split s);
 
   # parse_boolean()
   isBoolean =
@@ -118,7 +122,12 @@ rec {
     s: expect "a size such as 512M or 1.5G (suffixes are K, M, G, T, P, E, not MB or MiB)" (isSize s);
 
   # parse_permyriad_unbounded() and parse_permyriad()
-  isPercentUnbounded = matches "[0-9]+([.][0-9]{1,2})?%|[0-9]+([.][0-9])?‰|[0-9]+‱";
+  # Signs and leading zeros are refused since systemd 263.
+  isPercentUnbounded =
+    let
+      n = if version >= 263 then "(0|[1-9][0-9]*)" else "[+]?[0-9]+";
+    in
+    matches "${n}([.][0-9]{1,2})?%|${n}([.][0-9])?‰|${n}‱";
   isPercent =
     s:
     isPercentUnbounded s
@@ -126,9 +135,9 @@ rec {
       !(lib.hasSuffix "%" s)
       || (
         let
-          whole = toInt (elemAt (match "([0-9]+).*" s) 0);
+          whole = toInt (elemAt (match "([+]?[0-9]+).*" s) 0);
         in
-        whole != null && (whole < 100 || matches "0*100([.]0+)?%" s)
+        whole != null && (whole < 100 || matches "[+]?0*100([.]0+)?%" s)
       )
     );
 
@@ -144,7 +153,7 @@ rec {
         else
           size s
       )
-      (if !zero && matches "0+([.]0*)?[KMGTPEB%]?" s then "must be greater than zero" else null)
+      (if !zero && matches "[+]?0+([.]0*)?[KMGTPEB%]?" s then "must be greater than zero" else null)
     ];
 
   # path_simplify_and_warn()
@@ -254,7 +263,7 @@ rec {
       if matches "[0-9]+" s then
         matches "0|[1-9][0-9]*" s && toInt s != null && toInt s < 4294967295 && toInt s != 65535
       else
-        s != "" && !(matches ".*[:/].*|-[0-9]*|[.]{1,2}| .*|.* " s)
+        s != "" && !(matches ".*[:/].*|-[0-9]*|[.]{1,2}| .*|.* |.*[[:cntrl:]].*" s)
     );
 
   # ifname_valid()

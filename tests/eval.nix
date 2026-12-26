@@ -128,6 +128,107 @@ let
       ];
     };
 
+    # Accepted since systemd 263, and refused by it since then.
+    testChangedIn263 = {
+      expr =
+        let
+          ok =
+            version: section: name: v:
+            ((s.forVersion version).checkDirective section name v).errors == [ ];
+        in
+        map
+          (
+            args:
+            map (version: ok version args.section args.name args.value) [
+              262
+              263
+            ]
+          )
+          [
+            {
+              section = "Service";
+              name = "RestrictAddressFamilies";
+              value = "INET,INET6";
+            }
+            {
+              section = "Socket";
+              name = "SocketProtocol";
+              value = "mptcp-auto";
+            }
+            {
+              section = "Service";
+              name = "StandardOutput";
+              value = "broker-log";
+            }
+            {
+              section = "Service";
+              name = "CPUQuota";
+              value = "050%";
+            }
+            {
+              section = "Service";
+              name = "StateDirectory";
+              value = "foo:private/foo";
+            }
+            {
+              section = "Unit";
+              name = "Description";
+              value = "a\tb";
+            }
+          ];
+      expected = [
+        [
+          false
+          true
+        ]
+        [
+          false
+          true
+        ]
+        [
+          false
+          true
+        ]
+        [
+          true
+          false
+        ]
+        [
+          true
+          false
+        ]
+        [
+          true
+          false
+        ]
+      ];
+    };
+    testNewIn263 = {
+      expr = errorsOf "a.service" {
+        Unit.Tags = [
+          "company.role=web"
+          "-bad"
+        ];
+        Service = {
+          ExecStart = "/bin/x";
+          IOUringFilter = "~openat opneat2";
+        };
+      };
+      expected = [
+        "[Service] IOUringFilter=: `~openat opneat2`: `opneat2`: unknown io_uring operation; did you mean `openat2`?"
+        "[Unit] Tags=: `-bad`: expected a tag such as company.role=web, made up of letters, digits, `-`, `.` and `=`"
+      ];
+    };
+    testBrokerAndTty = {
+      expr = errorsOf "a.service" (service {
+        StandardInput = "tty";
+        StandardOutput = "broker";
+      });
+      expected = [
+        "[Service] tty and broker cannot be combined in StandardInput=, StandardOutput= and StandardError="
+      ];
+    };
+
     # systemd joins these into one line, and so do we.
     testContinuationLines = {
       expr = line "ExecStart" ''

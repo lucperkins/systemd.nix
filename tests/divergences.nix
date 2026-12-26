@@ -51,6 +51,8 @@ then
   "systemd ignores stray `:` fields"
 else if strict && parser == "exec" && has "$" then
   "systemd only notices a variable as executable when the unit starts"
+else if strict && parser == "tags" && has "\\" then
+  "systemd drops backslashes from tags"
 else if strict && value == "idle" then
   "libseccomp knows idle(), which Linux removed"
 

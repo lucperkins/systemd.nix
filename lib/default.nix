@@ -6,9 +6,9 @@
   version ? null,
 }@args:
 let
-  version = if args.version or null == null then 262 else args.version;
+  version = if args.version or null == null then 263 else args.version;
   str = import ./strings.nix { inherit lib; };
-  g = import ./grammar.nix { inherit lib; };
+  g = import ./grammar.nix { inherit lib version; };
   loadSchema = import ./schema.nix { inherit lib; };
   rules = import ./rules.nix { inherit lib; };
   schema = loadSchema version;

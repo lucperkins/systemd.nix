@@ -310,7 +310,18 @@ let
           (if p == "private" || hasPrefix "private/" p then "`private` is reserved by systemd" else null)
         ]
       )
-      (optional g.relativePath)
+      (optional (
+        p:
+        firstError [
+          (g.relativePath p)
+          (
+            if schema.version >= 263 && (p == "private" || hasPrefix "private/" p) then
+              "`private` is reserved by systemd"
+            else
+              null
+          )
+        ]
+      ))
       (optional (member "flag" [ "ro" ]))
     ] s;
 
@@ -329,7 +340,7 @@ let
   ];
 
   networkInterfaces = {
-    check = inverted (eachQuoted (g.ifname { alternative = true; }));
+    check = inverted (g.eachQuotedOrComma (g.ifname { alternative = true; }));
     list = true;
   };
 
@@ -408,6 +419,9 @@ mapAttrs (_: v: defaults // v) (
     nsec = required g.nsec;
     string = { };
     unit_string_printf = text;
+    unit_description = text // {
+      check = s: if matches ".*[[:cntrl:]].*" s then "must not contain control characters" else null;
+    };
     unit_path_printf = path;
     unit_path_strv_printf = pathList;
     signal = required signal;
@@ -480,16 +494,20 @@ mapAttrs (_: v: defaults // v) (
         || g.isBoolean s
       )
     );
-    socket_protocol = required (
-      s:
-      expect "udplite, sctp or mptcp" (
-        elem (lib.toLower s) [
+    socket_protocol =
+      let
+        since263 = schema.version >= 263;
+        protocols = [
           "udplite"
           "sctp"
           "mptcp"
         ]
-      )
-    );
+        ++ lib.optional since263 "mptcp-auto";
+      in
+      {
+        check = s: expect "one of ${str.oneOf protocols}" (elem (lib.toLower s) protocols);
+        empty = since263;
+      };
     socket_timestamping = required (
       s:
       if g.isBoolean s then
@@ -598,6 +616,23 @@ mapAttrs (_: v: defaults // v) (
     };
     unit_condition_string = {
       check = condition (_: null);
+      list = true;
+      specifiers = "any";
+    };
+
+    # object_tag_is_valid()
+    tags = {
+      check =
+        s:
+        each (
+          w:
+          firstError [
+            (expect "a tag such as company.role=web, made up of letters, digits, `-`, `.` and `=`" (
+              matches "[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?(=[A-Za-z0-9.=-]*)?" w
+            ))
+            (if builtins.stringLength w > 255 then "tag is too long" else null)
+          ]
+        ) (words s);
       list = true;
       specifiers = "any";
     };
@@ -712,7 +747,7 @@ mapAttrs (_: v: defaults // v) (
       each (w: expect "a session name" (matches "[!-9;-~]+" w && !(matches ".*[*?\"'[].*" w))) (words s)
     );
     reboot_parameter = {
-      check = s: expect "ASCII text" (matches "[ -~]*" s);
+      check = s: expect "ASCII text" (matches "[ -~\t]*" s);
       specifiers = "any";
     };
 
@@ -928,14 +963,27 @@ mapAttrs (_: v: defaults // v) (
       if s == "none" then
         null
       else
-        inverted (eachQuoted (member "address family" vocab.addressFamilies)) s
+        inverted (g.eachQuotedOrComma (
+          w:
+          let
+            name = lib.toUpper w;
+          in
+          # The AF_ prefix is optional since systemd 263.
+          if schema.version >= 263 && elem "AF_${name}" vocab.addressFamilies then
+            null
+          else
+            member "address family" vocab.addressFamilies name
+        )) s
+    );
+    io_uring_filter = list (
+      inverted (g.eachQuotedOrComma (member "io_uring operation" schema.enums.io_uring_filter.values))
     );
     namespace_flags = namespaceFlags;
     restrict_namespaces = namespaceFlags;
     syscall_filter = list (
       s:
       firstError [
-        (inverted (s: each syscall (words s)) s)
+        (inverted (s: each syscall (g.wordsOrComma s)) s)
         (
           if !(hasPrefix "~" s) && matches ".*:[^k].*" s then
             "only deny lists (starting with `~`) can give an errno per system call"
@@ -946,14 +994,15 @@ mapAttrs (_: v: defaults // v) (
     );
     syscall_log = list (
       inverted (
-        s: each (w: if lib.hasInfix ":" w then "cannot take an errno here" else syscall w) (words s)
+        s:
+        each (w: if lib.hasInfix ":" w then "cannot take an errno here" else syscall w) (g.wordsOrComma s)
       )
     );
     syscall_errno = value errno;
     syscall_archs = list (eachQuoted (member "architecture" architectures));
     restrict_filesystems = {
       check = inverted (
-        eachQuoted (
+        g.eachQuotedOrComma (
           w: if hasPrefix "@" w then member "file system group" vocab.filesystemGroups w else null
         )
       );
@@ -1015,7 +1064,7 @@ mapAttrs (_: v: defaults // v) (
     cpu_quota = value (
       s:
       expect "a percentage greater than zero such as 50% or 200%" (
-        g.isPercentUnbounded s && !(matches "0+([.]0+)?[%‰‱]+" s)
+        g.isPercentUnbounded s && !(matches "[+]?0+([.]0+)?[%‰‱]+" s)
       )
     );
     memory_limit = value (g.sizeOrPercentOrInfinity { zero = false; });

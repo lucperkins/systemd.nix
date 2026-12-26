@@ -14,7 +14,7 @@ mkUnit "hello.service" {
 ```
 
 ```
-error: systemd.nix: hello.service is not valid (checked against systemd 262):
+error: systemd.nix: hello.service is not valid (checked against systemd 263):
   - [Service] MemoryMax=: `10MB`: expected a size such as 512M or 1.5G (suffixes are K, M, G, T, P, E, not MB or MiB)
   - [Service] ProtectHoem=: unknown directive; did you mean `ProtectHome=`?
 ```
@@ -105,7 +105,7 @@ A timer, socket, or path that starts a unit you haven't defined is a warning.
 | `checkUnit name settings`           | One unit's problems as data, without throwing             |
 | `exec [ program arg ... ]`          | A command line with each argument quoted and escaped      |
 | `escapePath path`                   | The unit name for a mount path                            |
-| `forVersion 257`                    | This library for another systemd version, from 255 to 262 |
+| `forVersion 257`                    | This library for another systemd version, from 255 to 263 |
 
 Modules also get this library as the `systemd` argument, so you can write `systemd.exec`.
 
@@ -113,7 +113,7 @@ Modules also get this library as the `systemd` argument, so you can write `syste
 
 `schema/` holds the directives for each systemd version, generated from systemd's source.
 `lib/parsers.nix` has a validator for each of systemd's parsing functions.
-The `differential` check runs about 90,000 values through both those validators and `systemd-analyze verify`, and fails if they disagree for a reason not listed in `tests/divergences.nix`.
+The `differential` check runs about 95,000 values through both those validators and `systemd-analyze verify`, and fails if they disagree for a reason not listed in `tests/divergences.nix`.
 It only does this for the systemd version in Nixpkgs.
 
 The tests have a flake of their own, so run them with `nix flake check ./tests`.
