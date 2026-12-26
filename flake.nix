@@ -29,5 +29,29 @@
       nixosModules.default = ./nixos/module.nix;
 
       formatter = forEachSupportedSystem ({ pkgs, ... }: pkgs.nixfmt-tree);
+
+      # Checks of the repo itself. The library's tests are in ./tests.
+      checks = forEachSupportedSystem (
+        { pkgs, system }:
+        {
+          # The same formatter as `nix fmt`, which needs a writable tree.
+          formatting =
+            pkgs.runCommand "formatting" { nativeBuildInputs = [ inputs.self.formatter.${system} ]; }
+              ''
+                cp -r --no-preserve=mode ${inputs.self} source
+                treefmt --ci --tree-root source source
+                touch $out
+              '';
+          statix = pkgs.runCommand "statix" { nativeBuildInputs = [ pkgs.statix ]; } ''
+            statix check ${inputs.self}
+            touch $out
+          '';
+          # Offline, since builds have no network access.
+          zizmor = pkgs.runCommand "zizmor" { nativeBuildInputs = [ pkgs.zizmor ]; } ''
+            zizmor --offline --no-progress ${inputs.self}/.github/workflows
+            touch $out
+          '';
+        }
+      );
     };
 }
