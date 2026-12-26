@@ -44,6 +44,17 @@
               }
             );
           };
+          update-systemd = {
+            type = "app";
+            meta.description = "Catch up with the systemd in the latest Nixpkgs";
+            program = lib.getExe (
+              pkgs.writeShellApplication {
+                name = "update-systemd";
+                runtimeInputs = [ pkgs.nushell ];
+                text = "nu --no-config-file ${./update-systemd.nu}";
+              }
+            );
+          };
         }
       );
     };

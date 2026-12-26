@@ -6,7 +6,8 @@
   version ? null,
 }@args:
 let
-  version = if args.version or null == null then 263 else args.version;
+  version = if args.version or null == null then newestVersion else args.version;
+  newestVersion = lib.foldl' lib.max 0 (loadSchema null).versions;
   str = import ./strings.nix { inherit lib; };
   g = import ./grammar.nix { inherit lib version; };
   loadSchema = import ./schema.nix { inherit lib; };

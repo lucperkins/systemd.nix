@@ -1,0 +1,57 @@
+name: Update systemd
+
+on:
+  schedule:
+    - cron: "17 6 * * 1" # Mondays at 06:17 UTC
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}
+
+jobs:
+  update:
+    name: update
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write # to push the branch
+      pull-requests: write # to open the pull request
+      actions: write # to start CI on it
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: DeterminateSystems/determinate-nix-action@d7938fe2aac02e4b32c5bbe01c7d508b2479ecdb # v3.26.0
+      - name: Look for a new systemd in Nixpkgs
+        run: nix run ./schema#update-systemd > "$RUNNER_TEMP/summary.md"
+      - name: Open a pull request
+        run: |
+          summary="$RUNNER_TEMP/summary.md"
+          if [[ ! -s $summary ]]; then
+            echo "Nothing new."
+            exit 0
+          fi
+          title=$(head -n 1 "$summary")
+          branch="systemd-${title##* }"
+
+          gh auth setup-git
+          # Also true if the pull request was closed, so it isn't opened again.
+          if git ls-remote --exit-code origin "refs/heads/$branch"; then
+            echo "The branch $branch already exists."
+            exit 0
+          fi
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch --create "$branch"
+          git add --all
+          git commit --message "$title"
+          git push origin "$branch"
+          tail -n +3 "$summary" | gh pr create --base main --head "$branch" --title "$title" --body-file -
+
+          # Pull requests opened with this token don't start any workflows.
+          gh workflow run ci.yml --ref "$branch"
