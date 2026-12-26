@@ -1,7 +1,11 @@
 # systemd.nix
 
-A Nix library for writing [systemd] units.
-It catches invalid directives and values when Nix evaluates your config, before systemd ever sees them.
+**systemd.nix** is a Nix library for writing [systemd] units.
+It's meant as a potential more robust replacement for the `systemd.services` family of options in [NixOS], although it also works outside of NixOS.
+
+systemd.nix has features not currently found in NixOS's systemd machinery.
+Most notably, it catches invalid directives and values in your config at evaluation time and thus before they're handed over to systemd.
+Take this invalid config:
 
 ```nix
 mkUnit "hello.service" {
@@ -13,26 +17,31 @@ mkUnit "hello.service" {
 }
 ```
 
+This error would be thrown at evaluation time:
+
 ```
 error: systemd.nix: hello.service is not valid (checked against systemd 263):
   - [Service] MemoryMax=: `10MB`: expected a size such as 512M or 1.5G (suffixes are K, M, G, T, P, E, not MB or MiB)
   - [Service] ProtectHoem=: unknown directive; did you mean `ProtectHome=`?
 ```
 
-[NixOS] accepts both mistakes in `serviceConfig`.
-systemd then logs a warning, ignores both lines, and runs your service with no memory limit and full access to `/home`.
+As it stands, [NixOS] accepts both mistakes in `serviceConfig` and then hands the configs off to systemd, which in turn logs a warning, ignores both lines, and runs your service with no memory limit and full access to `/home`.
+Improper config handling thus has clear repercussions for security.
 
 ## Usage
 
-You define units in [modules], and `buildUnits` turns them into a package:
+In systemd.nix, you define units as [modules], while the `buildUnits` function turns them into a package:
 
 ```nix
 {
-  inputs.systemd-nix.url = "..."; # wherever you keep this repo
+  inputs = {
+    nixpkgs.url = "https://flakehub.com/f/NixOS/nixpkgs/0.1";
+    systemd-nix.url = "https://flakehub.com/f/lucperkins/systemd.nix/0.1";
+  };
 
   outputs = inputs: {
     packages.x86_64-linux.default = inputs.systemd-nix.lib.buildUnits {
-      pkgs = inputs.systemd-nix.inputs.nixpkgs.legacyPackages.x86_64-linux;
+      pkgs = import inputs.nixpkgs { system = "x86_64-linux"; };
       modules = [
         ({ lib, pkgs, ... }: {
           units."hello.service" = {
@@ -46,9 +55,9 @@ You define units in [modules], and `buildUnits` turns them into a package:
 }
 ```
 
-It checks your units against the systemd in `pkgs`, then runs `systemd-analyze verify` on the result.
+At evaluation time, the `buildUnits` function checks your units against the systemd in `pkgs`, then runs `systemd-analyze verify` on the result at build time.
 
-On NixOS, import the module and put the same options under `systemd-nix`:
+On NixOS, you can import the module and put the same options under `systemd-nix`:
 
 ```nix
 {
@@ -61,13 +70,11 @@ On NixOS, import the module and put the same options under `systemd-nix`:
 }
 ```
 
-The [examples](./examples) cover timers, sockets, templates, mounts, drop-ins, sandboxing, and user units.
-They have a flake of their own, so build one with `nix build ./examples#backup`.
-On macOS, that takes a Linux builder.
+The [examples](./examples) sub-flake provides buildable packages representing timers, sockets, templates, mounts, drop-ins, sandboxing, and user units (and others later).
 
 ## Writing units
 
-Sections and directives use [systemd's own names][directives].
+In systemd.nix, sections and directives use [systemd's own names][directives].
 
 * A list writes the directive once per element.
 * An empty list writes an empty value, so `CapabilityBoundingSet = [ ]` drops every capability.
@@ -86,14 +93,13 @@ Sections and directives use [systemd's own names][directives].
 Your modules can declare options of their own, and `mkForce`, `mkDefault`, and `mkIf` work on every directive.
 When something is wrong, you get one report that covers every unit and names the file that set each bad value.
 
-Some mistakes only show up when you look at all the units together.
-These are errors:
+Some mistakes, however, only show up when all the units are considered together, such as these:
 
 * Two sockets that listen on the same address
 * Units that wait for each other in a circle
-* An alias that another unit already uses
+* An alias that's already used by another unit
 
-A timer, socket, or path that starts a unit you haven't defined is a warning.
+If you define a timer, socket, or path that starts a unit that you haven't defined, a warning is issued.
 
 ## Functions
 
@@ -107,23 +113,27 @@ A timer, socket, or path that starts a unit you haven't defined is a warning.
 | `escapePath path`                   | The unit name for a mount path                            |
 | `forVersion 257`                    | This library for another systemd version, from 255 to 263 |
 
-Modules also get this library as the `systemd` argument, so you can write `systemd.exec`.
+Modules also get this library as the `systemd` argument, so you can use, for example, `systemd.exec` or `systemd.mkUnit`.
 
 ## How it works
 
-`schema/` holds the directives for each systemd version, generated from systemd's source.
+The sub-flake in `schema/` holds the directives for each systemd version as JSON.
+Those directives are generated from systemd's source.
 `lib/parsers.nix` has a validator for each of systemd's parsing functions.
-The `differential` check runs about 95,000 values through both those validators and `systemd-analyze verify`, and fails if they disagree for a reason not listed in `tests/divergences.nix`.
-It only does this for the systemd version in Nixpkgs.
+The `differential` check runs about 95,000 values through both those validators as well as `systemd-analyze verify`, and fails if they disagree for a reason not listed in `tests/divergences.nix`.
+It currently generates these directives only for versions of systemd that are in [Nixpkgs].
 
-The tests have a flake of their own, so run them with `nix flake check ./tests`.
+The tests that use those directives have a sub-flake of their own, and you can run them with `nix flake check ./tests`.
 
 To add a version, put its hash in `schema/generate.nix` and run `nix run ./schema`.
 
 ## Limits
 
-* It only checks units, not `.network` files or configs like `journald.conf`.
-* It only partly checks a few values, such as mount options. `lib.schema.unchecked` lists them.
+* systemd.nix currently only checks units, not `.network` files or configs like `journald.conf`.
+  I would gladly consider adding support for those.
+* It only partly checks a few values, such as mount options.
+  That's because what counts as valid for some options, such as `bpf_delegate_attachments` and `mount_images`, depends on things that Nix can't see at evaluation time, like the kernel that the unit will run on.
+  Those options are listed under `lib.schema.unchecked`.
 
 ## License
 
@@ -132,6 +142,7 @@ The files in `schema/` are generated from the source of systemd, which is mostly
 
 [directives]: https://www.freedesktop.org/software/systemd/man/latest/systemd.directives.html
 [modules]: https://nixos.org/manual/nixos/stable/#sec-writing-modules
-[nixos]: https://nixos.org
+[nixos]: https://github.com/NixOS/nixpkgs/tree/master/nixos
+[nixpkgs]: https://github.com/NixOS/nixpkgs
 [systemd]: https://systemd.io
 [systemd-license]: https://github.com/systemd/systemd/blob/main/LICENSES/README.md
