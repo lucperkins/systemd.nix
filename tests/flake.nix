@@ -31,6 +31,11 @@
             )
             + "touch $out"
           );
+          # Offline, since builds have no network access.
+          zizmor = pkgs.runCommand "zizmor" { nativeBuildInputs = [ pkgs.zizmor ]; } ''
+            zizmor --offline --no-progress ${systemd-nix}/.github/workflows
+            touch $out
+          '';
         }
         # These run systemd itself.
         // lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux {
