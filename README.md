@@ -71,6 +71,7 @@ On NixOS, you can import the module and put the same options under `systemd-nix`
 ```
 
 The [examples](./examples) sub-flake provides buildable packages representing timers, sockets, templates, mounts, drop-ins, sandboxing, and user units (and others later).
+It also has a full [NixOS configuration](./examples/nixos/configuration.nix), which you can try in a virtual machine with `nix run ./examples#nixos`.
 
 ## Writing units
 

@@ -30,14 +30,60 @@
             modules = [ (./. + "/${name}.nix") ];
           }
         );
+
+      nixosModule = inputs.systemd-nix.nixosModules.default;
+
+      # Run the NixOS example as a virtual machine on `system`.
+      vmApp =
+        system: machine:
+        let
+          inherit
+            (machine.extendModules {
+              modules = [ { virtualisation.host.pkgs = nixpkgs.legacyPackages.${system}; } ];
+            })
+            config
+            ;
+        in
+        {
+          type = "app";
+          meta.description = "Run the example NixOS configuration in a virtual machine";
+          program = lib.getExe config.system.build.vm;
+        };
     in
     {
+      # `nix run ./examples#nixos` runs this in a virtual machine.
+      nixosConfigurations = lib.genAttrs linuxSystems (
+        system:
+        lib.nixosSystem {
+          modules = [
+            nixosModule
+            ./nixos/configuration.nix
+            ./nixos/vm.nix
+            { nixpkgs.hostPlatform = system; }
+          ];
+        }
+      );
+
+      apps =
+        lib.genAttrs linuxSystems (system: {
+          nixos = vmApp system inputs.self.nixosConfigurations.${system};
+        })
+        // {
+          aarch64-darwin.nixos = vmApp "aarch64-darwin" inputs.self.nixosConfigurations.aarch64-linux;
+        };
+
       # Units only make sense on Linux, so macOS builds the Linux ones, which
       # takes a Linux builder.
       packages = lib.genAttrs linuxSystems examplesFor // {
         aarch64-darwin = examplesFor "aarch64-linux";
       };
 
-      checks = lib.genAttrs linuxSystems examplesFor;
+      checks = lib.recursiveUpdate (lib.genAttrs linuxSystems examplesFor) {
+        # Boots a virtual machine, and GitHub's Arm runners can't do that.
+        x86_64-linux.nixos = import ./nixos/test.nix {
+          pkgs = nixpkgs.legacyPackages.x86_64-linux;
+          module = nixosModule;
+        };
+      };
     };
 }
