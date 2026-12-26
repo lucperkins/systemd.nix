@@ -1,8 +1,8 @@
 # Pure evaluation tests. Run on any platform.
-{ pkgs, mkLib }:
+{ pkgs }:
 let
   inherit (pkgs) lib;
-  s = mkLib { inherit lib; };
+  s = import ../lib { inherit lib; };
 
   service = extra: {
     Service = {

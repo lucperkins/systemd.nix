@@ -1,5 +1,5 @@
 {
-  description = "Generate systemd units from Nix, validated against systemd's own grammar";
+  description = "systemd.nix: generate systemd units from Nix, validated against systemd's own grammar";
 
   inputs.nixpkgs.url = "https://flakehub.com/f/NixOS/nixpkgs/0.1";
 
@@ -7,7 +7,6 @@
     inputs:
     let
       inherit (inputs.nixpkgs) lib;
-      mkLib = import ./lib;
 
       supportedSystems = [
         "x86_64-linux"
@@ -25,9 +24,9 @@
         );
     in
     {
-      lib = mkLib { inherit lib; };
+      lib = import ./lib { inherit lib; };
 
-      nixosModules.default = import ./nixos/module.nix { inherit mkLib; };
+      nixosModules.default = ./nixos/module.nix;
 
       formatter = forEachSupportedSystem ({ pkgs, ... }: pkgs.nixfmt-tree);
     };

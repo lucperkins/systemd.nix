@@ -1,6 +1,7 @@
 # NixOS integration: units declared here are validated against the systemd
-# the system actually runs, then handed to NixOS's own `systemd.units`.
-{ mkLib }:
+# that the underlying system actually runs, then handed over to NixOS's own
+# `systemd.units`.
+
 {
   config,
   lib,
@@ -8,10 +9,7 @@
   ...
 }:
 let
-  systemdLib = mkLib {
-    inherit lib;
-    version = lib.toInt (lib.versions.major config.systemd.package.version);
-  };
+  systemdLib = (import ../lib { inherit lib; }).forSystemd config.systemd.package;
   inherit (config.systemd-nix) result;
 
   toNixos = _: unit: {
@@ -23,7 +21,7 @@ let
   };
 
   # NixOS allows one drop-in per unit, always called overrides.conf. Going
-  # through a package keeps them all, under their own names.
+  # through a package ensures that they're all kept under their own names.
   dropIns = systemdLib.internal.buildTree {
     inherit pkgs;
     inherit (result) dropIns;

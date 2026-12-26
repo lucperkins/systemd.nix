@@ -22,10 +22,7 @@
       checks = forEachSupportedSystem (
         pkgs:
         {
-          eval = import ./eval.nix {
-            inherit pkgs;
-            mkLib = import (systemd-nix + "/lib");
-          };
+          eval = import ./eval.nix { inherit pkgs; };
           schemas = pkgs.runCommand "schemas-up-to-date" { } (
             lib.concatStrings (
               lib.mapAttrsToList (v: drv: "diff ${systemd-nix}/schema/systemd-${v}.json ${drv}\n") (
