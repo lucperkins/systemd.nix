@@ -1,4 +1,4 @@
-# systemd.nix
+# [ ❄️ ◁ ] systemd.nix
 
 **systemd.nix** is a Nix library for writing [systemd] units.
 It's meant as a potential more robust replacement for the `systemd.services` family of options in [NixOS], although it also works outside of NixOS.
