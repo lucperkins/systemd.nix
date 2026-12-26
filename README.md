@@ -125,7 +125,13 @@ To add a version, put its hash in `schema/generate.nix` and run `nix run ./schem
 * It only checks units, not `.network` files or configs like `journald.conf`.
 * It only partly checks a few values, such as mount options. `lib.schema.unchecked` lists them.
 
+## License
+
+[MIT](./LICENSE).
+The files in `schema/` are generated from the source of systemd, which is mostly licensed under [LGPL-2.1-or-later][systemd-license].
+
 [directives]: https://www.freedesktop.org/software/systemd/man/latest/systemd.directives.html
 [modules]: https://nixos.org/manual/nixos/stable/#sec-writing-modules
 [nixos]: https://nixos.org
 [systemd]: https://systemd.io
+[systemd-license]: https://github.com/systemd/systemd/blob/main/LICENSES/README.md
