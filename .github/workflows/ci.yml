@@ -1,0 +1,67 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: DeterminateSystems/determinate-nix-action@v3
+      - name: Check formatting
+        run: nix fmt -- --ci
+      - name: Check that every flake locks the same Nixpkgs
+        run: |
+          for flake in examples schema tests; do
+            diff <(jq -S .nodes.nixpkgs.locked flake.lock) \
+              <(jq -S .nodes.nixpkgs.locked "$flake/flake.lock") || {
+              echo "::error::$flake/flake.lock is out of step; run: nix flake update --flake ./$flake"
+              exit 1
+            }
+          done
+
+  check:
+    name: check (${{ matrix.system }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      id-token: write # to log in to FlakeHub Cache
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - system: x86_64-linux
+            runner: ubuntu-latest
+          - system: aarch64-linux
+            runner: ubuntu-24.04-arm
+          - system: aarch64-darwin
+            runner: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: DeterminateSystems/determinate-nix-action@v3
+      - uses: DeterminateSystems/flakehub-cache-action@v3
+      # The builds that run systemd-analyze use bubblewrap, which Ubuntu's
+      # AppArmor policy otherwise blocks.
+      - name: Allow unprivileged user namespaces
+        if: runner.os == 'Linux'
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - name: Library
+        run: nix flake check -L .
+      - name: Schema generator
+        run: nix flake check -L ./schema
+      - name: Tests
+        run: nix flake check -L ./tests
+      - name: Examples
+        run: nix flake check -L ./examples
