@@ -31,6 +31,15 @@
             )
             + "touch $out"
           );
+          # The same formatter as `nix fmt`, which needs a writable tree.
+          formatting =
+            pkgs.runCommand "formatting"
+              { nativeBuildInputs = [ systemd-nix.formatter.${pkgs.stdenv.hostPlatform.system} ]; }
+              ''
+                cp -r --no-preserve=mode ${systemd-nix} source
+                treefmt --ci --tree-root source source
+                touch $out
+              '';
           # Offline, since builds have no network access.
           zizmor = pkgs.runCommand "zizmor" { nativeBuildInputs = [ pkgs.zizmor ]; } ''
             zizmor --offline --no-progress ${systemd-nix}/.github/workflows
