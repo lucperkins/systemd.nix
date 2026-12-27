@@ -22,10 +22,13 @@
       );
       examplesFor =
         system:
+        let
+          pkgs = import nixpkgs { inherit system; };
+        in
         lib.genAttrs names (
           name:
           inputs.systemd-nix.lib.buildUnits {
-            pkgs = nixpkgs.legacyPackages.${system};
+            inherit pkgs;
             name = "example-${name}";
             modules = [ (./. + "/${name}.nix") ];
           }
@@ -39,7 +42,7 @@
         let
           inherit
             (machine.extendModules {
-              modules = [ { virtualisation.host.pkgs = nixpkgs.legacyPackages.${system}; } ];
+              modules = [ { virtualisation.host.pkgs = import nixpkgs { inherit system; }; } ];
             })
             config
             ;
@@ -81,7 +84,7 @@
       checks = lib.recursiveUpdate (lib.genAttrs linuxSystems examplesFor) {
         # Boots a virtual machine, and GitHub's Arm runners can't do that.
         x86_64-linux.nixos = import ./nixos/test.nix {
-          pkgs = nixpkgs.legacyPackages.x86_64-linux;
+          pkgs = import nixpkgs { system = "x86_64-linux"; };
           module = nixosModule;
         };
       };

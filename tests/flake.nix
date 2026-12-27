@@ -16,7 +16,7 @@
         "aarch64-darwin"
       ];
       forEachSupportedSystem =
-        f: lib.genAttrs supportedSystems (system: f nixpkgs.legacyPackages.${system});
+        f: lib.genAttrs supportedSystems (system: f (import nixpkgs { inherit system; }));
     in
     {
       checks = forEachSupportedSystem (

@@ -19,7 +19,7 @@
           system:
           f {
             inherit system;
-            pkgs = inputs.nixpkgs.legacyPackages.${system};
+            pkgs = import inputs.nixpkgs { inherit system; };
           }
         );
     in
