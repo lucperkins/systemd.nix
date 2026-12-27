@@ -132,9 +132,14 @@ def string-tables [c_source: string]: nothing -> record {
 
 # What Condition...= and Assert...= compare names with.
 def conditions [src: path, tables: record]: nothing -> record {
+  let virt = $src | path join basic/virt.c | read
   {
     architectures: $tables.architecture
     cgroupControllers: $tables.cgroup_controller
+    cpuFeatures: {
+      arm64: ($virt | find-all '\{ HWCAP\w+,\s*"(?<x>\w+)"')
+      x86: ($virt | find-all '\{\s*\d+, "(?<x>\w+)"')
+    }
     security: ($src
       | path join shared/condition.c
       | read

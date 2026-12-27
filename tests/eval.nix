@@ -3,6 +3,7 @@
 let
   inherit (pkgs) lib;
   s = import ../lib { inherit lib; };
+  conditionValues = import ./condition-values.nix;
 
   service = extra: {
     Service = {
@@ -151,9 +152,106 @@ let
         "[Unit] ConditionVirtualization=: `bogus`: unknown kind of virtualization"
       ];
     };
+    # Every condition and assert, in every version that has it.
+    testConditionValues = {
+      expr = lib.concatMap (
+        version:
+        let
+          v = s.forVersion version;
+          wrong =
+            name: values: accept:
+            lib.filter (value: ((v.checkDirective "Unit" name value).errors == [ ]) != accept) values;
+        in
+        lib.concatLists (
+          lib.mapAttrsToList (
+            name: values:
+            lib.concatMap
+              (
+                directive:
+                map (value: "${toString version}: ${directive}=${value}") (
+                  wrong directive (values.good or [ ]) true
+                  ++ wrong directive (values.bad or [ ] ++ values.silent or [ ]) false
+                )
+              )
+              (
+                lib.filter (d: v.schema.sections.Unit ? ${d}) [
+                  "Condition${name}"
+                  "Assert${name}"
+                ]
+              )
+          ) conditionValues
+        )
+      ) s.supportedVersions;
+      expected = [ ];
+    };
+    # Nothing is missing from condition-values.nix, and only free text and
+    # patterns go without values that we reject.
+    testConditionCoverage = {
+      expr =
+        let
+          names = lib.unique (
+            lib.concatMap (
+              version:
+              map (lib.removePrefix "condition:") (
+                lib.filter (lib.hasPrefix "condition:") (lib.attrValues (s.forVersion version).schema.sections.Unit)
+              )
+            ) s.supportedVersions
+          );
+        in
+        {
+          missing = lib.filter (n: !(conditionValues ? ${n})) names;
+          unknown = lib.filter (n: !(lib.elem n names)) (lib.attrNames conditionValues);
+          onlyGood = lib.attrNames (lib.filterAttrs (_: v: !(v ? bad || v ? silent)) conditionValues);
+        };
+      expected = {
+        missing = [ ];
+        unknown = [ ];
+        onlyGood = [
+          "Host"
+          "KernelCommandLine"
+          "MachineTag"
+        ];
+      };
+    };
+    testCPUFeatureArchitecture = {
+      expr =
+        lib.concatMap
+          (
+            version:
+            map
+              (
+                value:
+                ((s.forVersion version).checkDirective "Unit" "AssertCPUFeature" value).errors == [ ]
+                && ((s.forVersion version).checkDirective "Unit" "ConditionCPUFeature" value).errors == [ ]
+              )
+              [
+                "x86-64.avx2"
+                "arm64.sve"
+                "arm64.avx2"
+                "aarch64.sve"
+                "riscv64.v"
+              ]
+          )
+          [
+            261
+            262
+          ];
+      expected = [
+        false
+        false
+        false
+        false
+        false
+        true
+        true
+        false
+        false
+        false
+      ];
+    };
     testUncheckedConditions = {
       expr = lib.filter (lib.hasPrefix "condition:") (lib.attrNames s.schema.unchecked);
-      expected = [ "condition:CPUFeature" ];
+      expected = [ ];
     };
 
     testNewerDirective = {

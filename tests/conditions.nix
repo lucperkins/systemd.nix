@@ -1,138 +1,58 @@
-# Compare our verdicts on Condition...= values with systemd's.
+# Check condition-values.nix against systemd.
 #
-# `systemd-analyze verify` never looks at these, so evaluate each one with
-# `systemd-analyze condition`, which says so when it can't make sense of a value.
-# It says nothing about unknown names, such as those of architectures: to
-# systemd, those are just conditions that aren't met.
+# `systemd-analyze verify` never looks at the values of conditions and asserts,
+# so evaluate each one with `systemd-analyze condition`, which says so when it
+# can't make sense of a value.
 { pkgs, systemdLib }:
 let
   inherit (pkgs) lib;
-
-  versions = [
-    ">=5"
-    ">= 5"
-    ">=5 <100"
-    ">=5 < 100"
-    ">="
-    "6.*"
-    "$=6.*"
-    "!$=6.*"
-    "\">= 5\" \"<100\""
-    ">=5 <"
-    "\"unbalanced"
-  ];
-  booleans = [
-    "yes"
-    "off"
-    "1"
-    "!true"
-    "| ! no"
-    "maybe"
-    "2"
-    "!"
-  ];
-  values = {
-    ACPower = booleans;
-    FirstBoot = booleans;
-    CPUs = [
-      "4"
-      ">=4"
-      ">= 4"
-      "<>4"
-      "==4"
-      "!=4"
-      "!4"
-      "$=4"
-      ">="
-      "=>4"
-      "-1"
-      "four"
-      "4.5"
-      "4 5"
-      "4294967296"
-    ];
-    Capability = [
-      "CAP_NET_ADMIN"
-      "cap_net_admin"
-      "NET_ADMIN"
-      "CAP_NET_ADMN"
-      "12"
-      "63"
-      "99"
-    ];
-    KernelVersion = versions;
-    Version =
-      versions
-      ++ map (v: "systemd ${v}") versions
-      ++ [
-        "systemd>=250"
-        "glibc >=2.30"
-        "kernel>=5"
-      ];
-    Memory = [
-      "4G"
-      ">=4G"
-      ">= 4G"
-      "<1.5T"
-      "4GB"
-      "4GiB"
-      "1G 512M"
-      "512M 1G"
-      "10%"
-      "infinity"
-      ">="
-      "$=4G"
-    ];
-    OSRelease = [
-      "ID=nixos"
-      "ID=nixos VERSION_ID>=26.05"
-      "\"NAME=Some OS\""
-      "ID!=debian"
-      "ID$=nix*"
-      "ID"
-      "ID="
-      "ID =nixos"
-      "ID= nixos"
-      "=nixos"
-      "2ID=nixos"
-      "\"ID=nixos"
-    ];
-    Firmware = [
-      "uefi"
-      "device-tree"
-      "device-tree-compatible(x)"
-      "smbios-field(board_name = \"Custom Board\")"
-      "smbios-field(board_name=x)"
-      "smbios-field(board_name $= x*)"
-      "smbios-field(board_name)"
-      "smbios-field(board_name = )"
-      "smbios-field(board_name = a b)"
-      "smbios-field(board_name = x"
-      "smbios-field(a/b = x)"
-    ];
-    MemoryPressure = [
-      "10%"
-      "10%%"
-      "10.55%"
-      "10%/1min"
-      "10% / 1min"
-      "10%/2min"
-      "10%/"
-      "101%"
-      "10"
-      "/1min"
-      ":10%"
-    ];
-  };
+  directives = systemdLib.schema.sections.Unit;
+  # systemd can't evaluate these in the sandbox, which has neither control groups
+  # nor a machine ID.
+  testable =
+    name: verdict: value:
+    if name == "ControlGroupController" then
+      lib.elem value [
+        "v1"
+        "v2"
+      ]
+    else if name == "Fraction" then
+      verdict == "bad"
+      || lib.elem value [
+        "0%"
+        "100%"
+      ]
+    else
+      !(name == "MemoryPressure" && lib.hasPrefix "system." value);
 
   cases = lib.concatLists (
     lib.mapAttrsToList (
-      name: vs:
-      map (value: {
-        assignment = "Condition${name}=${value}";
-        rejected = (systemdLib.checkDirective "Unit" "Condition${name}" value).errors != [ ];
-      }) vs
-    ) values
+      name: values:
+      lib.concatMap
+        (
+          kind:
+          lib.concatMap
+            (
+              verdict:
+              map (value: {
+                inherit name;
+                expected = if verdict == "bad" then "rejected" else "accepted";
+                assignment = "${kind}${name}=${value}";
+              }) (lib.filter (testable name verdict) (values.${verdict} or [ ]))
+            )
+            (
+              lib.optionals (directives ? "${kind}${name}") [
+                "good"
+                "bad"
+                "silent"
+              ]
+            )
+        )
+        [
+          "Condition"
+          "Assert"
+        ]
+    ) (import ./condition-values.nix)
   );
 in
 pkgs.runCommand "systemd-conditions-${toString systemdLib.version}"
@@ -149,27 +69,31 @@ pkgs.runCommand "systemd-conditions-${toString systemdLib.version}"
     export SYSTEMD_OS_RELEASE=$PWD/os-release
     source ${../lib/analyze.sh}
 
-    failed=0 rejected=0
+    failed=0 compared=0 skipped=0
     compare() {
-      local ours=$1 assignment=$2 theirs=accepted output
+      local name=$1 expected=$2 assignment=$3 actual output
+      # Without support in the kernel, systemd doesn't look at the value.
+      if [[ $name == *Pressure ]] && ! cat /proc/pressure/{cpu,io,memory} &> /dev/null; then
+        skipped=$((skipped + 1))
+        return
+      fi
       output=$(analyze condition "$assignment" 2>&1) || true
       case $output in
-        *"Couldn't determine result"*) theirs=rejected ;;
-        *"Conditions succeeded"* | *"Conditions failed"*) ;;
-        *) theirs="confused: $output" ;;
+        *"Couldn't determine result"*) actual=rejected ;;
+        *"Conditions succeeded"* | *"Conditions failed"*) actual=accepted ;;
+        *"Asserts succeeded"* | *"Asserts failed"*) actual=accepted ;;
+        *) actual="confused: $output" ;;
       esac
-      [[ $theirs != rejected ]] || rejected=$((rejected + 1))
-      if [[ $ours != "$theirs" ]]; then
-        echo "$assignment: $ours by us, $theirs by systemd"
+      compared=$((compared + 1))
+      if [[ $actual != "$expected" ]]; then
+        echo "$assignment: should be $expected by systemd, but is $actual"
         failed=1
       fi
     }
     ${lib.concatMapStrings (
-      c: "compare ${if c.rejected then "rejected" else "accepted"} ${lib.escapeShellArg c.assignment}\n"
+      c: "compare ${c.name} ${c.expected} ${lib.escapeShellArg c.assignment}\n"
     ) cases}
-    # Make sure that we'd notice.
-    [[ $rejected -gt 0 ]]
-    echo "${toString (lib.length cases)} conditions compared, $rejected rejected by systemd"
-    [[ $failed == 0 ]]
+    echo "$compared conditions and asserts compared with systemd, $skipped skipped"
+    [[ $failed == 0 && $compared -gt 0 ]]
     touch $out
   ''

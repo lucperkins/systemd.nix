@@ -307,6 +307,13 @@ let
   # parse_compare_operator(), optionally with the operators for glob patterns
   compareOperator = "(<=|>=|<>|==|!=|<|>|=)";
   matchOperator = "([$]=|![$]=|<=|>=|<>|==|!=|<|>|=)";
+  # Whether something other than whitespace follows the operator that `s` starts with
+  hasOperand =
+    s:
+    let
+      m = match "${matchOperator}(.*)" s;
+    in
+    m != null && matches "[ \t]*[^ \t].*" (elemAt m 1);
   # `>=4G`, or just `4G`
   compared =
     check: s:
@@ -331,12 +338,40 @@ let
     else
       member "architecture" ([ "native" ] ++ schema.conditions.architectures) s;
 
+  # condition_test_cpufeature(), has_cpu_with_flag()
+  cpuFeature =
+    s:
+    let
+      m = match "([^.]*)[.](.*)" s;
+      arch = elemAt m 0;
+      inherit (schema.conditions) cpuFeatures;
+      known =
+        if m == null || arch == "native" then
+          cpuFeatures.x86 ++ cpuFeatures.arm64
+        else if hasPrefix "x86" arch then
+          cpuFeatures.x86
+        else if hasPrefix "arm64" arch then
+          cpuFeatures.arm64
+        else
+          [ ];
+      feature = member "CPU feature" known (lib.toLower (if m == null then s else elemAt m 1));
+    in
+    if m == null then
+      feature
+    else if schema.version < 262 then
+      "an architecture in front of the feature needs systemd 262 or later"
+    else
+      firstError [
+        (conditionArchitecture arch)
+        (if known == [ ] then "systemd doesn't know any CPU features of ${arch}" else feature)
+      ];
+
   # condition_test_version_cmp()
   versions =
     s:
     let
       ws = str.quotedWords s;
-      bare = matches "${matchOperator}[ \t]*";
+      bare = matches "${matchOperator}?[ \t]*";
       # Only the first operator may be separated from its version.
       rest = if length ws > 1 && bare (head ws) then tail (tail ws) else ws;
       quotes = str.quoteError { cunescape = false; } s;
@@ -382,7 +417,9 @@ let
   firmware =
     s:
     let
-      smbios = match "smbios-field[(]([^!<=>$/]+)${matchOperator}(.*)[)]" s;
+      smbios = match "smbios-field[(]([^!<=>$/]+)([!<=>$].*)[)]" s;
+      field = lib.trim (elemAt smbios 0);
+      value = elemAt (match "${matchOperator}(.*)" (elemAt smbios 1)) 1;
     in
     if
       elem s [
@@ -394,7 +431,12 @@ let
       null
     else if hasPrefix "smbios-field(" s then
       expect "a field, an operator and a value, such as `smbios-field(board_name = \"Custom Board\")`" (
-        smbios != null && length (str.quotedWords (elemAt smbios 2)) == 1
+        smbios != null
+        && field != "."
+        && field != ".."
+        && hasOperand (elemAt smbios 1)
+        && str.quoteError { cunescape = false; } value == null
+        && length (str.quotedWords value) == 1
       )
     else
       "expected one of uefi, device-tree, device-tree-compatible(...), smbios-field(...)";
@@ -507,7 +549,7 @@ mapAttrs (_: v: defaults // v) (
     int = required (g.intBetween (-2147483648) 2147483647);
     long = required (g.intBetween (-999999999999999999) 999999999999999999);
     iec_size = required g.size;
-    iec_size_long = required g.size;
+    iec_size_long = required g.longSize;
     mode = required g.mode;
     sec = seconds;
     sec_fix_0 = seconds;
@@ -722,11 +764,7 @@ mapAttrs (_: v: defaults // v) (
     # then takes most mistakes to mean that the condition isn't met.
     "condition:ACPower" = conditionOf g.boolean;
     "condition:Architecture" = conditionOf conditionArchitecture;
-    "condition:CPUFeature" =
-      conditionOf (s: if lib.hasInfix "." s then conditionArchitecture (head (splitOn "[.]" s)) else null)
-      // {
-        unchecked = "names of CPU features";
-      };
+    "condition:CPUFeature" = conditionOf cpuFeature;
     "condition:CPUPressure" = pressure;
     "condition:CPUs" = conditionOf (compared g.unsigned);
     "condition:Capability" = conditionOf capability;
@@ -771,7 +809,10 @@ mapAttrs (_: v: defaults // v) (
       eachQuoted (
         w:
         expect "a field, an operator and a value without spaces around it, such as `VERSION_ID>=26.05`" (
-          matches "[A-Za-z_][A-Za-z0-9_]*${matchOperator}[^ \t].*" w
+          let
+            m = match "[A-Za-z_][A-Za-z0-9_]*([!<=>$].*)" w;
+          in
+          m != null && hasOperand (elemAt m 0) && !(matches "[!<=>$]+[ \t].*" (elemAt m 0))
         )
       )
     );
@@ -1306,7 +1347,7 @@ mapAttrs (_: v: defaults // v) (
       specifiers = "path";
     };
     blockio_bandwidth = {
-      check = perDevice g.size;
+      check = perDevice g.siSize;
       list = true;
       specifiers = "path";
     };

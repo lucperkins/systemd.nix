@@ -118,8 +118,58 @@ rec {
       re = "${part "E"}${part "P"}${part "T"}${part "G"}${part "M"}${part "K"}${part "B"}${part ""}";
     in
     s: s != "" && matches re s;
-  size =
-    s: expect "a size such as 512M or 1.5G (suffixes are K, M, G, T, P, E, not MB or MiB)" (isSize s);
+  # Each part has to fit into 64 bits, where a fraction counts as one more.
+  sizeFits =
+    limits: s:
+    all (
+      part:
+      let
+        whole = elemAt part 0;
+        limit = limits.${elemAt part 2};
+        digits = stringLength whole;
+        max = stringLength limit;
+        fraction = elemAt part 1 != null && matches "[.].*[1-9].*" (elemAt part 1);
+      in
+      digits < max || digits == max && (if fraction then whole < limit else whole <= limit)
+    ) (builtins.filter builtins.isList (builtins.split "0*([0-9]+)([.][0-9]*)?[ \t]*([EPTGMKB]?)" s));
+  sizeIn =
+    limits: s:
+    firstError [
+      (expect "a size such as 512M or 1.5G (suffixes are K, M, G, T, P, E, not MB or MiB)" (isSize s))
+      (if sizeFits limits s then null else "too large")
+    ];
+  # What 2^64 - 1 is in each unit
+  size = sizeIn {
+    E = "15";
+    P = "16383";
+    T = "16777215";
+    G = "17179869183";
+    M = "17592186044415";
+    K = "18014398509481983";
+    B = "18446744073709551615";
+    "" = "18446744073709551615";
+  };
+  # The same for a signed integer
+  longSize = sizeIn {
+    E = "7";
+    P = "8191";
+    T = "8388607";
+    G = "8589934591";
+    M = "8796093022207";
+    K = "9007199254740991";
+    B = "9223372036854775807";
+    "" = "9223372036854775807";
+  };
+  siSize = sizeIn {
+    E = "18";
+    P = "18446";
+    T = "18446744";
+    G = "18446744073";
+    M = "18446744073709";
+    K = "18446744073709551";
+    B = "18446744073709551615";
+    "" = "18446744073709551615";
+  };
 
   # parse_permyriad_unbounded() and parse_permyriad()
   # Signs and leading zeros are refused since systemd 263.
