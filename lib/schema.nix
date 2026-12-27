@@ -88,6 +88,8 @@ let
       )
     else if parser == "unit_condition_string" then
       "condition:${lib.removePrefix "Assert" (lib.removePrefix "Condition" name)}"
+    else if parser == "namespace_flags" && name == "DelegateNamespaces" then
+      "namespace_flags:delegate"
     else if name == "DefaultInstance" then
       "install:instance"
     else

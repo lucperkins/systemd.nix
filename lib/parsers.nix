@@ -1219,6 +1219,14 @@ mapAttrs (_: v: defaults // v) (
       inverted (g.eachQuotedOrComma (member "io_uring operation" schema.enums.io_uring_filter.values))
     );
     namespace_flags = namespaceFlags;
+    "namespace_flags:delegate" = namespaceFlags // {
+      check =
+        s:
+        if !(hasPrefix "~" s) && elem "user" (words s) then
+          "the user namespace cannot be delegated"
+        else
+          namespaceFlags.check s;
+    };
     restrict_namespaces = namespaceFlags;
     syscall_filter = list (
       s:
