@@ -311,6 +311,8 @@
   "READV"
   "~read"
   "bogus_call"
+  "uselib"
+  "fstatat"
   "read:EPERM"
   "~read:EPERM"
   "~read:kill"

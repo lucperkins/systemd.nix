@@ -191,7 +191,19 @@ def syscalls [src: path]: nothing -> list<string> {
   if ($found | length) != 1 {
     error make { msg: $"expected one syscall-list.txt, found ($found | length)" }
   }
-  $found | first | read | split row --regex '\s+' | where $it != ""
+  let current = $found | first | read | split row --regex '\s+' | where $it != ""
+
+  # That list only has what Linux has today. The filter groups also name calls
+  # it has removed, such as uselib(), which libseccomp still knows. It doesn't
+  # know these two, so systemd ignores them, even in its own groups.
+  let grouped = $src
+    | path join shared/seccomp-util.c
+    | read
+    | between "syscall_filter_sets[" "\n};"
+    | find-all '"(?<x>\w+)\\0"'
+    | where $it not-in [fstatat newfstat]
+
+  $current ++ $grouped | uniq | sort
 }
 
 def exit-statuses [src: path]: nothing -> list<string> {

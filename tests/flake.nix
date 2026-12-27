@@ -42,6 +42,10 @@
             inherit pkgs;
             systemdLib = systemd-nix.lib.forSystemd pkgs.systemd;
           };
+          syscalls = import ./syscalls.nix {
+            inherit pkgs;
+            systemdLib = systemd-nix.lib.forSystemd pkgs.systemd;
+          };
           build = import ./build.nix {
             inherit pkgs;
             systemdLib = systemd-nix.lib;

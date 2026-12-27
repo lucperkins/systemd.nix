@@ -55,8 +55,6 @@ else if strict && parser == "exec" && has "$" then
   "systemd only notices a variable as executable when the unit starts"
 else if strict && parser == "tags" && has "\\" then
   "systemd drops backslashes from tags"
-else if strict && value == "idle" then
-  "libseccomp knows idle(), which Linux removed"
 
 # --- More lenient
 else if !strict && builtins.match ".*%[A-Za-z].*" value != null then
