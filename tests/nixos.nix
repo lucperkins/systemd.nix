@@ -32,9 +32,19 @@ let
     user.units."agent.service".Service.ExecStart = pkgs.lib.getExe pkgs.hello;
     user.dropIns."agent.service".limits.Service.MemoryMax = "2G";
   };
-  bad = system { units."hello.service".Service.ExecStrat = "/bin/x"; };
+  # Whether NixOS takes a unit with this directive. Only the name differs, so
+  # nothing else can be what it objects to.
+  accepts =
+    directive:
+    (builtins.tryEval (
+      builtins.deepSeq
+        (system { units."hello.service".Service.${directive} = "/bin/x"; })
+        .config.systemd.units."hello.service".text
+        null
+    )).success;
 in
-assert !(builtins.tryEval (builtins.deepSeq bad.config.systemd.units null)).success;
+assert accepts "ExecStart";
+assert !accepts "ExecStrat";
 pkgs.runCommand "nixos-test" { } ''
   units=${good.config.environment.etc."systemd/system".source}
   grep -q '^ExecStart=${pkgs.lib.getExe pkgs.hello}$' $units/hello.service

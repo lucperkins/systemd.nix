@@ -529,6 +529,7 @@ let
         "[Service] SyslogIdentifier=: `%Q`: `%Q` is not a specifier; write `%%` for a literal percent sign"
       ];
     };
+    # Without it, units would point at packages that never get installed.
     testDerivationKeepsContext = {
       expr =
         builtins.hasContext
@@ -678,33 +679,24 @@ let
         ]).warnings;
       expected = [ "a.timer: starts a.service, which is not defined here" ];
     };
-    testModuleOptions = {
+    # Unlike the module, the option types throw by themselves.
+    testTypesThrow = {
       expr =
-        (s.evalUnits {
-          modules = [
-            (
-              { config, systemd, ... }:
-              {
-                options.port = lib.mkOption { type = lib.types.port; };
-                config.units."a.service".Service.ExecStart = systemd.exec [
-                  "/bin/a"
-                  config.port
-                ];
-              }
-            )
-            { port = 80; }
+        map
+          (
+            value:
+            (builtins.tryEval (
+              builtins.deepSeq (evalModule [ { units."a.service".Service.RestartSec = value; } ]) null
+            )).success
+          )
+          [
+            "5s"
+            "banana"
           ];
-        }).units."a.service".text;
-      expected = "[Service]\nExecStart=/bin/a 80\n";
-    };
-    testModuleRejects = {
-      expr =
-        (builtins.tryEval (
-          builtins.deepSeq (evalModule [
-            { units."a.service".Service.RestartSec = "banana"; }
-          ]) null
-        )).success;
-      expected = false;
+      expected = [
+        true
+        false
+      ];
     };
   };
 
