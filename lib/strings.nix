@@ -86,12 +86,119 @@ rec {
       m = match "[+]?0*([0-9]+)" s;
       hex = match "[+]?0x0*([0-9a-fA-F]+)" s;
     in
-    if m != null && stringLength (elemAt m 0) <= 18 then
+    if
+      m != null
+      && (
+        stringLength (elemAt m 0) <= 18
+        || stringLength (elemAt m 0) == 19 && elemAt m 0 <= toString u64.maxInt
+      )
+    then
       builtins.fromJSON (elemAt m 0)
     else if hex != null && stringLength (elemAt hex 0) <= 15 then
       lib.fromHexString (elemAt hex 0)
     else
       null;
+
+  # Unsigned 64-bit arithmetic. Nix only has signed integers, and fails when
+  # they overflow, so a number is { half, odd }, for 2 * half + odd. null means
+  # that it doesn't fit.
+  u64 = rec {
+    maxInt = 9223372036854775807;
+    max = {
+      half = maxInt;
+      odd = 1;
+    };
+    fromInt = n: {
+      half = n / 2;
+      odd = lib.mod n 2;
+    };
+    less = a: b: a.half < b.half || a.half == b.half && a.odd < b.odd;
+    # A string of decimal digits
+    parse =
+      s:
+      let
+        digits = elemAt (match "0*([0-9]+)" s) 0;
+        n = stringLength digits;
+        tens = if n == 1 then 0 else builtins.fromJSON (lib.substring 0 (n - 1) digits);
+        ones = builtins.fromJSON (lib.substring (n - 1) 1 digits);
+      in
+      if n > 20 || n == 20 && digits > "18446744073709551615" then
+        null
+      else
+        {
+          half = tens * 5 + ones / 2;
+          odd = lib.mod ones 2;
+        };
+    add =
+      a: b:
+      let
+        carry = if a.odd + b.odd == 2 then 1 else 0;
+      in
+      if a == null || b == null || a.half > maxInt - b.half || a.half + b.half > maxInt - carry then
+        null
+      else
+        {
+          half = a.half + b.half + carry;
+          odd = a.odd + b.odd - 2 * carry;
+        };
+    # By 1 or an even number
+    times =
+      unit: a:
+      if unit == 1 || a == null then
+        a
+      else if a.half > maxInt / 2 || 2 * a.half + a.odd > maxInt / (unit / 2) then
+        null
+      else
+        {
+          half = (2 * a.half + a.odd) * (unit / 2);
+          odd = 0;
+        };
+  };
+
+  # The sum of numbers with units, such as `1h 30min` or `1G 512M`, as a u64.
+  # `units` has the size of each, and that of a number without one as `""`.
+  # `s` has to be well-formed. `fits` can refuse a part of it, given the number
+  # of whole units, how many of them fit into 64 bits, and whether a fraction
+  # follows.
+  sumOfUnits =
+    { units, fits }:
+    let
+      names = lib.sort (a: b: stringLength a > stringLength b) (
+        filter (n: n != "") (builtins.attrNames units)
+      );
+      part = "([0-9]*)([.]([0-9]*))?[ \t]*(${lib.concatStringsSep "|" names})?";
+      # Digit by digit, rounding each one down
+      fraction =
+        unit: digits:
+        (foldl'
+          (st: d: {
+            place = st.place / 10;
+            sum = u64.add st.sum (u64.fromInt (builtins.fromJSON d * st.place));
+          })
+          {
+            place = unit / 10;
+            sum = u64.fromInt 0;
+          }
+          (lib.stringToCharacters digits)
+        ).sum;
+      value =
+        m:
+        let
+          whole = elemAt m 0;
+          digits = elemAt m 2;
+          unit = units.${if elemAt m 3 == null then "" else elemAt m 3};
+          n = u64.parse (if whole == "" then "0" else whole);
+          most = if unit == 1 then u64.max else u64.fromInt (u64.maxInt / (unit / 2));
+        in
+        if n == null || !(fits n most (digits != null && matches ".*[1-9].*" digits)) then
+          null
+        else
+          u64.add (u64.times unit n) (if digits == null then u64.fromInt 0 else fraction unit digits);
+    in
+    s:
+    foldl' (
+      sum: m: if elemAt m 0 == "" && elemAt m 2 == null then sum else u64.add sum (value m)
+    ) (u64.fromInt 0) (filter isList (split part s));
 
   # Walk quotes and escapes the way systemd's extract_first_word() does.
   # `cunescape` says whether backslash sequences must be valid C escapes.

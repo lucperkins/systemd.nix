@@ -64,13 +64,10 @@ let
       (if str.matches ".*(Min|Low|SwapMax)" name then "memory_limit:zero" else "memory_limit")
     else if lib.hasPrefix "rlimit:" parser then
       (
-        if
-          elem name [
-            "LimitCPU"
-            "LimitRTTIME"
-          ]
-        then
+        if name == "LimitCPU" then
           "rlimit:time"
+        else if name == "LimitRTTIME" then
+          "rlimit:usec"
         else if name == "LimitNICE" then
           "rlimit:nice"
         else if

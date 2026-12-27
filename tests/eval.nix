@@ -152,6 +152,27 @@ let
         "[Unit] ConditionVirtualization=: `bogus`: unknown kind of virtualization"
       ];
     };
+    # Nix's own integers are signed, and fail to evaluate when they overflow.
+    testOverflow = {
+      expr = errorsOf "a.service" (service {
+        TimeoutStopSec = "584500y 100y";
+        TimeoutStartSec = "584541y";
+        RuntimeMaxSec = "99999999999999999999999";
+        MemoryMax = "16E";
+        MemoryHigh = "15E 1023P";
+        LimitNOFILE = "18446744073709551615";
+        LimitNPROC = "18446744073709551614";
+        TasksMax = "0xffffffffffffffff";
+      });
+      expected = [
+        "[Service] LimitNOFILE=: `18446744073709551615`: too large"
+        "[Service] MemoryMax=: `16E`: too large"
+        "[Service] RuntimeMaxSec=: `99999999999999999999999`: too long; write `infinity` for no limit"
+        "[Service] TasksMax=: `0xffffffffffffffff`: too large"
+        "[Service] TimeoutStopSec=: `584500y 100y`: too long; write `infinity` for no limit"
+      ];
+    };
+
     # Every condition and assert, in every version that has it.
     testConditionValues = {
       expr = lib.concatMap (

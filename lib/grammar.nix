@@ -96,19 +96,95 @@ rec {
   mode = s: expect "an octal mode such as 0755" (matches "0*[0-7]{1,4}" s);
 
   # parse_time(), parse_sec()
-  timeUnits = "(seconds|second|sec|s|minutes|minute|min|months|month|M|msec|ms|m|hours|hour|hr|h|days|day|d|weeks|week|w|years|year|y|usec|us|μs|µs)";
-  isTime =
-    units:
+  timeUnits =
     let
-      num = "[+]?([0-9]+|[0-9]*[.][0-9]+)";
+      # In microseconds
+      units = rec {
+        us = 1;
+        ms = 1000 * us;
+        s = 1000 * ms;
+        min = 60 * s;
+        h = 60 * min;
+        d = 24 * h;
+        w = 7 * d;
+        M = 2629800 * s;
+        y = 31557600 * s;
+      };
     in
-    matches "${ws}(infinity${ws}|(${num}(${ws}${units}${ws}|[ \t]+))*${num}(${ws}${units}${ws}|${ws}))";
-  time = s: expect "a time span such as 30s, 1h 30min or infinity" (isTime timeUnits s);
-  nsec =
+    units
+    // {
+      usec = units.us;
+      "μs" = units.us;
+      "µs" = units.us;
+      msec = units.ms;
+      sec = units.s;
+      second = units.s;
+      seconds = units.s;
+      m = units.min;
+      minute = units.min;
+      minutes = units.min;
+      hr = units.h;
+      hour = units.h;
+      hours = units.h;
+      day = units.d;
+      days = units.d;
+      week = units.w;
+      weeks = units.w;
+      month = units.M;
+      months = units.M;
+      year = units.y;
+      years = units.y;
+    };
+  timeIn =
+    { units, example }:
+    let
+      names = lib.sort (a: b: stringLength a > stringLength b) (
+        builtins.filter (n: n != "") (builtins.attrNames units)
+      );
+      unit = "(${lib.concatStringsSep "|" names})";
+      num = "[+]?([0-9]+|[0-9]*[.][0-9]+)";
+      wellFormed = matches "${ws}(infinity${ws}|(${num}(${ws}${unit}${ws}|[ \t]+))*${num}(${ws}${unit}${ws}|${ws}))";
+      sum = str.sumOfUnits {
+        inherit units;
+        # Parsed as a signed integer
+        fits =
+          whole: most: _:
+          str.u64.less whole most && whole.half <= str.u64.maxInt / 2;
+      };
+    in
     s:
-    expect "a time span such as 50us or 10ms" (
-      isTime "(seconds|second|sec|s|minutes|minute|min|months|month|M|msec|ms|m|hours|hour|hr|h|days|day|d|weeks|week|w|years|year|y|usec|us|μs|µs|nsec|ns)" s
-    );
+    if !(wellFormed s) then
+      "expected a time span such as ${example}"
+    else if
+      !(lib.hasInfix "infinity" s)
+      && elem (sum s) [
+        null
+        str.u64.max
+      ]
+    then
+      "too long; write `infinity` for no limit"
+    else
+      null;
+  time = timeIn {
+    units = timeUnits // {
+      "" = timeUnits.s;
+    };
+    example = "30s, 1h 30min or infinity";
+  };
+  usec = timeIn {
+    units = timeUnits // {
+      "" = timeUnits.us;
+    };
+    example = "50ms, 1s or infinity";
+  };
+  nsec = timeIn {
+    units = lib.mapAttrs (_: n: 1000 * n) timeUnits // {
+      "" = 1;
+      ns = 1;
+      nsec = 1;
+    };
+    example = "50us or 10ms";
+  };
 
   # parse_size(): suffixes may be chained, but only in descending order
   isSize =
@@ -118,58 +194,65 @@ rec {
       re = "${part "E"}${part "P"}${part "T"}${part "G"}${part "M"}${part "K"}${part "B"}${part ""}";
     in
     s: s != "" && matches re s;
-  # Each part has to fit into 64 bits, where a fraction counts as one more.
-  sizeFits =
-    limits: s:
-    all (
-      part:
-      let
-        whole = elemAt part 0;
-        limit = limits.${elemAt part 2};
-        digits = stringLength whole;
-        max = stringLength limit;
-        fraction = elemAt part 1 != null && matches "[.].*[1-9].*" (elemAt part 1);
-      in
-      digits < max || digits == max && (if fraction then whole < limit else whole <= limit)
-    ) (builtins.filter builtins.isList (builtins.split "0*([0-9]+)([.][0-9]*)?[ \t]*([EPTGMKB]?)" s));
+  sizeUnits = base: rec {
+    "" = 1;
+    B = 1;
+    K = base;
+    M = base * K;
+    G = base * M;
+    T = base * G;
+    P = base * T;
+    E = base * P;
+  };
   sizeIn =
-    limits: s:
+    { base, fits }:
+    let
+      sum = str.sumOfUnits {
+        units = sizeUnits base;
+        # A fraction counts as one more.
+        fits =
+          whole: most: fraction:
+          !fraction || str.u64.less whole most;
+      };
+    in
+    s:
     firstError [
       (expect "a size such as 512M or 1.5G (suffixes are K, M, G, T, P, E, not MB or MiB)" (isSize s))
-      (if sizeFits limits s then null else "too large")
+      (if sum s != null && fits (sum s) then null else "too large")
     ];
-  # What 2^64 - 1 is in each unit
   size = sizeIn {
-    E = "15";
-    P = "16383";
-    T = "16777215";
-    G = "17179869183";
-    M = "17592186044415";
-    K = "18014398509481983";
-    B = "18446744073709551615";
-    "" = "18446744073709551615";
-  };
-  # The same for a signed integer
-  longSize = sizeIn {
-    E = "7";
-    P = "8191";
-    T = "8388607";
-    G = "8589934591";
-    M = "8796093022207";
-    K = "9007199254740991";
-    B = "9223372036854775807";
-    "" = "9223372036854775807";
+    base = 1024;
+    fits = _: true;
   };
   siSize = sizeIn {
-    E = "18";
-    P = "18446";
-    T = "18446744";
-    G = "18446744073";
-    M = "18446744073709";
-    K = "18446744073709551";
-    B = "18446744073709551615";
-    "" = "18446744073709551615";
+    base = 1000;
+    fits = _: true;
   };
+  # Where 2^64 - 1 would mean infinity
+  limitedSize = sizeIn {
+    base = 1024;
+    fits = n: n != str.u64.max;
+  };
+  # Has to fit into a signed integer
+  longSize = sizeIn {
+    base = 1024;
+    fits = n: n.half <= str.u64.maxInt / 2;
+  };
+
+  # safe_atou64(), where 2^64 - 1 would mean infinity
+  isLimit =
+    s:
+    let
+      hex = match "[+]?0x0*([0-9a-fA-F]+)" s;
+      n = str.u64.parse (removePrefix "+" s);
+    in
+    isNumber s
+    && (
+      if hex != null then
+        stringLength (elemAt hex 0) <= 16 && lib.toLower (elemAt hex 0) != "ffffffffffffffff"
+      else
+        n != null && n != str.u64.max
+    );
 
   # parse_permyriad_unbounded() and parse_permyriad()
   # Signs and leading zeros are refused since systemd 263.
@@ -201,7 +284,7 @@ rec {
         else if isPercentUnbounded s then
           "percentage must not exceed 100%"
         else
-          size s
+          limitedSize s
       )
       (if !zero && matches "[+]?0+([.]0*)?[KMGTPEB%]?" s then "must be greater than zero" else null)
     ];
@@ -330,7 +413,7 @@ rec {
         "all"
         "default"
       ])
-      && !(isNumber s)
+      && !(matches "[0-9]+" s || isNumber s && unsigned s == null)
     );
 
   fdName =

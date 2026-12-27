@@ -547,7 +547,7 @@ mapAttrs (_: v: defaults // v) (
     tristate = value g.boolean;
     unsigned = required g.unsigned;
     int = required (g.intBetween (-2147483648) 2147483647);
-    long = required (g.intBetween (-999999999999999999) 999999999999999999);
+    long = required (g.intBetween (-str.u64.maxInt - 1) str.u64.maxInt);
     iec_size = required g.size;
     iec_size_long = required g.longSize;
     mode = required g.mode;
@@ -1303,7 +1303,10 @@ mapAttrs (_: v: defaults // v) (
       if s == "infinity" || g.isPercent s then
         null
       else
-        expect "a positive integer, a percentage or infinity" (g.isNumber s && str.toInt s != 0)
+        firstError [
+          (expect "a positive integer, a percentage or infinity" (g.isNumber s && str.toInt s != 0))
+          (if g.isLimit s then null else "too large")
+        ]
     );
     device_allow = {
       check =
@@ -1435,10 +1438,18 @@ mapAttrs (_: v: defaults // v) (
     );
     managed_oom_rules = list (eachQuoted (w: expect "the name of an oomd rule file" (g.isFileName w)));
     "rlimit:time" = required (rlimit g.time);
-    "rlimit:size" = required (rlimit (s: if s == "infinity" then null else g.size s));
+    "rlimit:usec" = required (rlimit g.usec);
+    "rlimit:size" = required (rlimit (s: if s == "infinity" then null else g.limitedSize s));
     "rlimit:number" = required (
       rlimit (
-        s: if s == "infinity" then null else expect "a non-negative integer or infinity" (g.isNumber s)
+        s:
+        if s == "infinity" then
+          null
+        else
+          firstError [
+            (expect "a non-negative integer or infinity" (g.isNumber s))
+            (if g.isLimit s then null else "too large")
+          ]
       )
     );
     "rlimit:nice" = required (
