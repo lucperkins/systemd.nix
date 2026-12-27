@@ -129,6 +129,18 @@ rec {
           half = tens * 5 + ones / 2;
           odd = lib.mod ones 2;
         };
+    # A string of up to 16 hexadecimal digits
+    parseHex =
+      s:
+      let
+        n = stringLength s;
+        rest = if n == 1 then 0 else lib.fromHexString (lib.substring 0 (n - 1) s);
+        last = lib.fromHexString (lib.substring (n - 1) 1 s);
+      in
+      {
+        half = rest * 8 + last / 2;
+        odd = lib.mod last 2;
+      };
     add =
       a: b:
       let

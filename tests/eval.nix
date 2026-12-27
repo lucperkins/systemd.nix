@@ -173,6 +173,25 @@ let
       ];
     };
 
+    testSoftAboveHard = {
+      expr = errorsOf "a.service" (service {
+        LimitAS = "2G:1G";
+        LimitCORE = "1024K:1M";
+        LimitCPU = "2h:1h";
+        LimitRTTIME = "2ms:1000";
+        LimitNICE = "+5:+10";
+        LimitNOFILE = "infinity:1024";
+        LimitNPROC = "1024:infinity";
+      });
+      expected = map (l: "[Service] ${l}: the soft limit is higher than the hard limit") [
+        "LimitAS=: `2G:1G`"
+        "LimitCPU=: `2h:1h`"
+        "LimitNICE=: `+5:+10`"
+        "LimitNOFILE=: `infinity:1024`"
+        "LimitRTTIME=: `2ms:1000`"
+      ];
+    };
+
     # Every condition and assert, in every version that has it.
     testConditionValues = {
       expr = lib.concatMap (

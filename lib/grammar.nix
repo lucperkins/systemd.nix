@@ -135,6 +135,22 @@ rec {
       year = units.y;
       years = units.y;
     };
+  # As a u64, or null when it's too long
+  timeSum =
+    units:
+    str.sumOfUnits {
+      inherit units;
+      # Parsed as a signed integer
+      fits =
+        whole: most: _:
+        str.u64.less whole most && whole.half <= str.u64.maxInt / 2;
+    };
+  secUnits = timeUnits // {
+    "" = timeUnits.s;
+  };
+  usecUnits = timeUnits // {
+    "" = timeUnits.us;
+  };
   timeIn =
     { units, example }:
     let
@@ -144,13 +160,7 @@ rec {
       unit = "(${lib.concatStringsSep "|" names})";
       num = "[+]?([0-9]+|[0-9]*[.][0-9]+)";
       wellFormed = matches "${ws}(infinity${ws}|(${num}(${ws}${unit}${ws}|[ \t]+))*${num}(${ws}${unit}${ws}|${ws}))";
-      sum = str.sumOfUnits {
-        inherit units;
-        # Parsed as a signed integer
-        fits =
-          whole: most: _:
-          str.u64.less whole most && whole.half <= str.u64.maxInt / 2;
-      };
+      sum = timeSum units;
     in
     s:
     if !(wellFormed s) then
@@ -166,15 +176,11 @@ rec {
     else
       null;
   time = timeIn {
-    units = timeUnits // {
-      "" = timeUnits.s;
-    };
+    units = secUnits;
     example = "30s, 1h 30min or infinity";
   };
   usec = timeIn {
-    units = timeUnits // {
-      "" = timeUnits.us;
-    };
+    units = usecUnits;
     example = "50ms, 1s or infinity";
   };
   nsec = timeIn {
@@ -204,16 +210,20 @@ rec {
     P = base * T;
     E = base * P;
   };
+  # As a u64, or null when it's too large
+  sizeSum =
+    base:
+    str.sumOfUnits {
+      units = sizeUnits base;
+      # A fraction counts as one more.
+      fits =
+        whole: most: fraction:
+        !fraction || str.u64.less whole most;
+    };
   sizeIn =
     { base, fits }:
     let
-      sum = str.sumOfUnits {
-        units = sizeUnits base;
-        # A fraction counts as one more.
-        fits =
-          whole: most: fraction:
-          !fraction || str.u64.less whole most;
-      };
+      sum = sizeSum base;
     in
     s:
     firstError [

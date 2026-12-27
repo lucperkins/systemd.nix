@@ -265,14 +265,14 @@ let
 
   seconds = required g.time;
 
-  # rlimit_parse(): SOFT[:HARD]
+  # rlimit_parse(): SOFT[:HARD]. `amount` is what a valid limit other than
+  # infinity comes to, as a u64.
   rlimit =
-    check: s:
+    { check, amount }:
+    s:
     let
       both = match "([^:]+):([^:]+)" s;
-      soft = elemAt both 0;
-      hard = elemAt both 1;
-      ints = map str.toInt both;
+      amountOf = l: if lib.trim l == "infinity" then str.u64.max else amount l;
     in
     firstError [
       (fields "LIMIT or SOFT:HARD" [
@@ -280,16 +280,27 @@ let
         check
       ] s)
       (
-        if
-          both != null
-          && hard != "infinity"
-          && (soft == "infinity" || (!(elem null ints) && elemAt ints 0 > elemAt ints 1))
-        then
+        if both != null && str.u64.less (amountOf (elemAt both 1)) (amountOf (elemAt both 0)) then
           "the soft limit is higher than the hard limit"
         else
           null
       )
     ];
+  number =
+    s:
+    let
+      hex = match "[+]?0x0*([0-9a-fA-F]+)" s;
+    in
+    if hex != null then str.u64.parseHex (elemAt hex 0) else str.u64.parse (removePrefix "+" s);
+  # Whole seconds, rounded up
+  seconds' =
+    s:
+    let
+      usec = g.timeSum g.secUnits s;
+      whole = usec.half / 500000;
+      rest = usec.half - whole * 500000;
+    in
+    str.u64.fromInt (whole + (rest + (usec.odd + 999999) / 2) / 500000);
 
   # config_parse_unit_condition_{path,string}(): leading `|` and `!`
   condition =
@@ -1437,11 +1448,20 @@ mapAttrs (_: v: defaults // v) (
       ]
     );
     managed_oom_rules = list (eachQuoted (w: expect "the name of an oomd rule file" (g.isFileName w)));
-    "rlimit:time" = required (rlimit g.time);
-    "rlimit:usec" = required (rlimit g.usec);
-    "rlimit:size" = required (rlimit (s: if s == "infinity" then null else g.limitedSize s));
-    "rlimit:number" = required (
-      rlimit (
+    "rlimit:time" = required (rlimit {
+      check = g.time;
+      amount = seconds';
+    });
+    "rlimit:usec" = required (rlimit {
+      check = g.usec;
+      amount = g.timeSum g.usecUnits;
+    });
+    "rlimit:size" = required (rlimit {
+      check = s: if s == "infinity" then null else g.limitedSize s;
+      amount = g.sizeSum 1024;
+    });
+    "rlimit:number" = required (rlimit {
+      check =
         s:
         if s == "infinity" then
           null
@@ -1449,20 +1469,30 @@ mapAttrs (_: v: defaults // v) (
           firstError [
             (expect "a non-negative integer or infinity" (g.isNumber s))
             (if g.isLimit s then null else "too large")
-          ]
-      )
-    );
-    "rlimit:nice" = required (
-      rlimit (
+          ];
+      amount = number;
+    });
+    # Nice levels from 19 to -20 are limits from 1 to 40.
+    "rlimit:nice" = required (rlimit {
+      check =
         s:
         if hasPrefix "+" s then
           g.intBetween 0 19 (removePrefix "+" s)
         else if hasPrefix "-" s then
           g.intBetween (-20) 0 s
         else
-          g.intBetween 0 40 s
-      )
-    );
+          g.intBetween 0 40 s;
+      amount =
+        s:
+        str.u64.fromInt (
+          if hasPrefix "+" s then
+            20 - str.toInt s
+          else if hasPrefix "-" s then
+            20 + str.toInt (removePrefix "-" s)
+          else
+            str.toInt s
+        );
+    });
 
     # --- Activation
     socket_bindtodevice = {
