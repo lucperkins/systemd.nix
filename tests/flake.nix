@@ -31,6 +31,16 @@
             )
             + "touch $out"
           );
+          readme =
+            let
+              readme = import (systemd-nix + "/schema/readme.nix") { inherit lib pkgs; } (
+                systemd-nix + "/README.md.j2"
+              );
+            in
+            pkgs.runCommand "readme-up-to-date" { } ''
+              diff ${systemd-nix}/README.md ${readme}
+              touch $out
+            '';
         }
         # These run systemd itself.
         // lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux {

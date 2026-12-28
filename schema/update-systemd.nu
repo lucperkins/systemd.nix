@@ -19,13 +19,13 @@ def replace-in [file: path, regex: string, replacement: string] {
   $new | save --force $file
 }
 
-# Add a version to generate.nix and generate its schema.
+# Add a version to generate.nix, then generate its schema and the README, which
+# says what versions there are.
 def add-schema [version: int] {
   let source = $"https://github.com/systemd/systemd/archive/refs/tags/v($version).tar.gz"
   let hash = ^nix store prefetch-file --unpack --json $source | from json | get hash
 
   replace-in schema/generate.nix '\n  \}\s*$' $"\n    \"($version)\" = \"($hash)\";\n  }\n"
-  replace-in README.md 'from 255 to \d+' $"from 255 to ($version)"
   ^nix run ./schema
   # Flakes only see files that git knows about.
   ^git add --intent-to-add $"schema/systemd-($version).json"
@@ -55,7 +55,7 @@ def main [] {
   print $"Support systemd ($latest)\n"
   print $"Nixpkgs now has systemd ($latest). This updates the lock files, so the tests run against it."
   if not $supported {
-    print $"It also adds a schema for systemd ($latest), generated from its source."
+    print $"It also adds a schema for systemd ($latest), generated from its source, and updates the README."
   }
   if ($missing | is-not-empty) {
     print "\nThese parsing functions are new and need a validator in `lib/parsers.nix`:\n"

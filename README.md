@@ -1,3 +1,5 @@
+<!-- Generated from README.md.j2. Edit that, then run: nix run ./schema#update-readme -->
+
 # [ ❄️ ◁ ] systemd.nix
 
 **systemd.nix** is a Nix library for generating [systemd] units in a more type-safe way than is currently available (though with some [gaps](#limits)).
@@ -119,16 +121,21 @@ Modules also get this library as the `systemd` argument, so you can use, for exa
 
 ## How it works
 
-The sub-flake in `schema/` holds the directives for each systemd version as JSON.
-Those directives are generated from systemd's source.
-`lib/parsers.nix` has a validator for each of systemd's parsing functions.
-The `differential` check runs about 95,000 values through both those validators as well as `systemd-analyze verify`, and fails if they disagree for a reason not listed in `tests/divergences.nix`.
-It currently generates these directives only for versions of systemd that are in [Nixpkgs].
+The sub-flake in `schema/` holds the directives for each supported systemd version as JSON, generated from that version's source.
+`lib/parsers.nix` has a validator for each of the systemd parsing functions that those directives use.
 
-The tests that use those directives have a sub-flake of their own, and you can run them with `nix flake check ./tests`.
+The tests compare the validators with systemd itself:
+
+* The `differential` check runs more than 120,000 combinations of directives and values through both the validators and `systemd-analyze verify`, and fails if they disagree for a reason not listed in `tests/divergences.nix`.
+* The `conditions` check does the same for `Condition*=` and `Assert*=` values, which `systemd-analyze verify` doesn't look at.
+
+Those checks use only one version of systemd, the one in the [Nixpkgs] that this repo pins.
+Where other versions behave differently, the validators follow their source code.
+The tests have a sub-flake of their own, and you can run them with `nix flake check ./tests`.
 
 To add a version, put its hash in `schema/generate.nix` and run `nix run ./schema`.
-This repo also has a cron-scheduled CI job intended to add support for new versions of systemd as they arrive in Nixpkgs `master`.
+That also generates this README from `README.md.j2`, so make any edits there and run `nix run ./schema#update-readme`.
+A weekly CI job looks for a new systemd version in the latest Nixpkgs on [FlakeHub] and opens a pull request that adds it.
 
 ## Limits
 
@@ -144,6 +151,7 @@ systemd.nix is under the [MIT](./LICENSE) license.
 The files in `schema/` are generated from the source of systemd, which is mostly licensed under [LGPL-2.1-or-later][systemd-license].
 
 [directives]: https://www.freedesktop.org/software/systemd/man/latest/systemd.directives.html
+[flakehub]: https://flakehub.com/flake/NixOS/nixpkgs
 [modules]: https://nixos.org/manual/nixos/stable/#sec-writing-modules
 [nixos]: https://github.com/NixOS/nixpkgs/tree/master/nixos
 [nixpkgs]: https://github.com/NixOS/nixpkgs

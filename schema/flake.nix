@@ -23,6 +23,13 @@
             pkgs = import nixpkgs { inherit system; };
           }
         );
+
+      installReadme =
+        pkgs:
+        let
+          readme = import ./readme.nix { inherit lib pkgs; } (inputs.systemd-nix + "/README.md.j2");
+        in
+        "install -m 644 ${readme} README.md\n";
     in
     {
       # Run from the root of the repo: `nix run ./schema`
@@ -32,15 +39,27 @@
           default = inputs.self.apps.${system}.update-schemas;
           update-schemas = {
             type = "app";
-            meta.description = "Regenerate the systemd schemas";
+            meta.description = "Regenerate the systemd schemas and the README";
             program = lib.getExe (
               pkgs.writeShellApplication {
                 name = "update-schemas";
-                text = lib.concatStrings (
-                  lib.mapAttrsToList (v: drv: "install -m 644 ${drv} schema/systemd-${v}.json\n") (
-                    import ./generate.nix { inherit lib pkgs; }
+                text =
+                  lib.concatStrings (
+                    lib.mapAttrsToList (v: drv: "install -m 644 ${drv} schema/systemd-${v}.json\n") (
+                      import ./generate.nix { inherit lib pkgs; }
+                    )
                   )
-                );
+                  + installReadme pkgs;
+              }
+            );
+          };
+          update-readme = {
+            type = "app";
+            meta.description = "Regenerate the README from its template";
+            program = lib.getExe (
+              pkgs.writeShellApplication {
+                name = "update-readme";
+                text = installReadme pkgs;
               }
             );
           };
