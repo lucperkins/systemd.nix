@@ -1,8 +1,13 @@
 # A disk mounted on first use, and two services that need it. systemd requires
 # mount units to be named after their path, which escapePath takes care of.
-{ pkgs, systemd, ... }:
+{
+  lib,
+  pkgs,
+  systemd,
+  ...
+}:
 let
-  inherit (pkgs.lib) getExe getExe';
+  inherit (lib) getExe getExe';
 
   where = "/data/my-disk";
   name = systemd.escapePath where;

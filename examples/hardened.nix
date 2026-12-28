@@ -1,9 +1,14 @@
 # Two long-running services, a web server and a metrics exporter, sharing one
 # set of sandboxing options. Settings are plain attribute sets, so sharing
 # them takes nothing more than `//`.
-{ pkgs, systemd, ... }:
+{
+  lib,
+  pkgs,
+  systemd,
+  ...
+}:
 let
-  inherit (pkgs.lib) getExe getExe';
+  inherit (lib) getExe getExe';
 
   hardening = {
     DynamicUser = true;

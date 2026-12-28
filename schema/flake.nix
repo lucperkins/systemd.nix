@@ -38,7 +38,7 @@
                 name = "update-schemas";
                 text = lib.concatStrings (
                   lib.mapAttrsToList (v: drv: "install -m 644 ${drv} schema/systemd-${v}.json\n") (
-                    import ./generate.nix { inherit pkgs; }
+                    import ./generate.nix { inherit lib pkgs; }
                   )
                 );
               }

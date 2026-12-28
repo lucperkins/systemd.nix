@@ -3,9 +3,12 @@
 # `systemd-analyze verify` never looks at the values of conditions and asserts,
 # so evaluate each one with `systemd-analyze condition`, which says so when it
 # can't make sense of a value.
-{ pkgs, systemdLib }:
+{
+  lib,
+  pkgs,
+  systemdLib,
+}:
 let
-  inherit (pkgs) lib;
   directives = systemdLib.schema.sections.Unit;
   # systemd can't evaluate these in the sandbox, which has neither control groups
   # nor a machine ID.

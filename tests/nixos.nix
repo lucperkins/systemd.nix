@@ -1,5 +1,6 @@
 # The module hands validated units to NixOS.
 {
+  lib,
   pkgs,
   nixpkgs,
   module,
@@ -21,7 +22,7 @@ let
     };
   good = system {
     units."hello.service" = {
-      Service.ExecStart = pkgs.lib.getExe pkgs.hello;
+      Service.ExecStart = lib.getExe pkgs.hello;
       Install.WantedBy = "multi-user.target";
     };
     dropIns."hello.service".limits.Service.MemoryMax = "1G";
@@ -29,7 +30,7 @@ let
       a.Service.MemoryMax = "1G";
       b.Service.CPUWeight = 50;
     };
-    user.units."agent.service".Service.ExecStart = pkgs.lib.getExe pkgs.hello;
+    user.units."agent.service".Service.ExecStart = lib.getExe pkgs.hello;
     user.dropIns."agent.service".limits.Service.MemoryMax = "2G";
   };
   # Whether NixOS takes a unit with this directive. Only the name differs, so
@@ -47,7 +48,7 @@ assert accepts "ExecStart";
 assert !accepts "ExecStrat";
 pkgs.runCommand "nixos-test" { } ''
   units=${good.config.environment.etc."systemd/system".source}
-  grep -q '^ExecStart=${pkgs.lib.getExe pkgs.hello}$' $units/hello.service
+  grep -q '^ExecStart=${lib.getExe pkgs.hello}$' $units/hello.service
   test -e $units/multi-user.target.wants/hello.service
   grep -q MemoryMax=1G $units/hello.service.d/limits.conf
   grep -q MemoryMax=1G $units/systemd-journald.service.d/a.conf

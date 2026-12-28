@@ -1,6 +1,6 @@
 # The schemas in this directory, built from systemd's source: { "262" = drv; }
-{ pkgs }:
-pkgs.lib.mapAttrs
+{ lib, pkgs }:
+lib.mapAttrs
   (
     version: hash:
     pkgs.runCommand "systemd-${version}.json" { nativeBuildInputs = [ pkgs.nushell ]; } ''

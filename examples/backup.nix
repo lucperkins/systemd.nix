@@ -1,8 +1,13 @@
 # Three oneshot services: dump the database, upload the dump, and prune old
 # backups. One timer runs the first two every night, another prunes weekly.
-{ pkgs, systemd, ... }:
+{
+  lib,
+  pkgs,
+  systemd,
+  ...
+}:
 let
-  inherit (pkgs.lib) getExe getExe';
+  inherit (lib) getExe getExe';
 
   restic = getExe pkgs.restic;
   environment = {

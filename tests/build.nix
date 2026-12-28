@@ -1,7 +1,11 @@
 # buildUnits produces the layout systemd expects, and systemd accepts it.
-{ pkgs, systemdLib }:
+{
+  lib,
+  pkgs,
+  systemdLib,
+}:
 let
-  hello = pkgs.lib.getExe pkgs.hello;
+  hello = lib.getExe pkgs.hello;
   tree = systemdLib.buildUnits {
     inherit pkgs;
     modules = [

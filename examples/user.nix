@@ -1,7 +1,13 @@
 # Two services run by each user's own systemd instance.
-{ pkgs, systemd, ... }:
+{
+  lib,
+  pkgs,
+  systemd,
+  ...
+}:
+
 let
-  inherit (pkgs.lib) getExe getExe';
+  inherit (lib) getExe getExe';
 in
 {
   user.units = {

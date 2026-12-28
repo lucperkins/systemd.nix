@@ -3,9 +3,14 @@
 #   echo    one service instance per connection (Accept=yes)
 #   proxy   one service for all connections, which brings up a backend that
 #           knows nothing about socket activation
-{ pkgs, systemd, ... }:
+{
+  lib,
+  pkgs,
+  systemd,
+  ...
+}:
 let
-  inherit (pkgs.lib) getExe getExe';
+  inherit (lib) getExe getExe';
 in
 {
   units = {

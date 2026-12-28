@@ -2,9 +2,12 @@
 #
 # The schema gets them from systemd's source, so ask systemd itself instead. The
 # groups also have a few names that systemd then ignores; those don't count.
-{ pkgs, systemdLib }:
+{
+  lib,
+  pkgs,
+  systemdLib,
+}:
 let
-  inherit (pkgs) lib;
   schema = systemdLib.internal.schema.raw;
 in
 pkgs.runCommand "systemd-syscalls-${toString systemdLib.version}"

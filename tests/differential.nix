@@ -5,12 +5,12 @@
 # would ignore or refuse it, so its verdict and ours have to agree, except
 # where `divergences` says why not.
 {
+  lib,
   pkgs,
   systemdLib,
   systemd ? pkgs.systemd,
 }:
 let
-  inherit (pkgs) lib;
   inherit (systemdLib.internal) schema;
   values = import ./values.nix;
   divergences = import ./divergences.nix { inherit lib; };

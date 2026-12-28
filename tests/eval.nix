@@ -1,7 +1,6 @@
 # Pure evaluation tests. Run on any platform.
-{ pkgs }:
+{ lib, pkgs }:
 let
-  inherit (pkgs) lib;
   s = import ../lib { inherit lib; };
   conditionValues = import ./condition-values.nix;
 
@@ -534,7 +533,7 @@ let
       expr =
         builtins.hasContext
           (s.mkUnit "a.service" (service {
-            ExecStart = pkgs.lib.getExe pkgs.hello;
+            ExecStart = lib.getExe pkgs.hello;
           })).text;
       expected = true;
     };

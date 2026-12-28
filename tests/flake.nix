@@ -22,11 +22,11 @@
       checks = forEachSupportedSystem (
         pkgs:
         {
-          eval = import ./eval.nix { inherit pkgs; };
+          eval = import ./eval.nix { inherit lib pkgs; };
           schemas = pkgs.runCommand "schemas-up-to-date" { } (
             lib.concatStrings (
               lib.mapAttrsToList (v: drv: "diff ${systemd-nix}/schema/systemd-${v}.json ${drv}\n") (
-                import (systemd-nix + "/schema/generate.nix") { inherit pkgs; }
+                import (systemd-nix + "/schema/generate.nix") { inherit lib pkgs; }
               )
             )
             + "touch $out"
@@ -35,23 +35,23 @@
         # These run systemd itself.
         // lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux {
           differential = import ./differential.nix {
-            inherit pkgs;
+            inherit lib pkgs;
             systemdLib = systemd-nix.lib.forSystemd pkgs.systemd;
           };
           conditions = import ./conditions.nix {
-            inherit pkgs;
+            inherit lib pkgs;
             systemdLib = systemd-nix.lib.forSystemd pkgs.systemd;
           };
           syscalls = import ./syscalls.nix {
-            inherit pkgs;
+            inherit lib pkgs;
             systemdLib = systemd-nix.lib.forSystemd pkgs.systemd;
           };
           build = import ./build.nix {
-            inherit pkgs;
+            inherit lib pkgs;
             systemdLib = systemd-nix.lib;
           };
           nixos = import ./nixos.nix {
-            inherit pkgs nixpkgs;
+            inherit lib pkgs nixpkgs;
             module = systemd-nix.nixosModules.default;
           };
         }
