@@ -68,3 +68,24 @@ jobs:
         run: nix flake check -L ./tests
       - name: Examples
         run: nix flake check -L ./examples
+
+  # A rolling release, 0.1.<number of commits>, of every commit on main that
+  # passes.
+  publish:
+    name: publish to FlakeHub
+    needs: [lint, check]
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write # to log in to FlakeHub
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: DeterminateSystems/determinate-nix-action@d7938fe2aac02e4b32c5bbe01c7d508b2479ecdb # v3.26.0
+      - uses: DeterminateSystems/flakehub-push@e001ee821cdb763ef120c01f1048bfb2f938bb9c # v7
+        with:
+          visibility: public
+          rolling: true
