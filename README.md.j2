@@ -1,5 +1,3 @@
-<!-- Generated from README.md.j2. Edit that, then run: nix run ./schema#update-readme -->
-
 # [ ❄️ ◁ ] systemd.nix
 
 **systemd.nix** is a Nix library for generating [systemd] units in a more type-safe way than is currently available (though with some [gaps](#limits)).
