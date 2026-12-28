@@ -1,23 +1,24 @@
 # [ ❄️ ◁ ] systemd.nix
 
-**systemd.nix** is a Nix library for writing [systemd] units.
-It's meant as a potential more robust replacement for the `systemd.services` family of options in [NixOS], although it also works outside of NixOS.
+**systemd.nix** is a Nix library for generating [systemd] units in a more type-safe way than is currently available (though with some [gaps](#limits)).
+It covers systemd versions 255 through 263.
 
-systemd.nix has features not currently found in NixOS's systemd machinery.
-Most notably, it catches invalid directives and values in your config at evaluation time and thus before they're handed over to systemd.
-Take this invalid config:
+This library is meant as a potential more robust replacement for the `systemd.services` family of options in [NixOS], although it also works just fine outside of NixOS.
+It offers features not currently found in NixOS's systemd machinery.
+Most notably, it catches invalid directives and values in your config at evaluation time and thus before they're ever handed over to systemd.
+Take this invalid config handled by systemd.nix's `mkUnit` function:
 
 ```nix
 mkUnit "hello.service" {
   Service = {
     ExecStart = lib.getExe pkgs.hello;
-    ProtectHoem = true;
-    MemoryMax = "10MB";
+    ProtectHoem = true; # note the misspelled "Hoem"
+    MemoryMax = "10MB"; # "MB" is not accepted by systemd
   };
 }
 ```
 
-This error would be thrown at evaluation time:
+This service config would error at evaluation time:
 
 ```
 error: systemd.nix: hello.service is not valid (checked against systemd 263):
@@ -25,8 +26,8 @@ error: systemd.nix: hello.service is not valid (checked against systemd 263):
   - [Service] ProtectHoem=: unknown directive; did you mean `ProtectHome=`?
 ```
 
-As it stands, [NixOS] accepts both mistakes in `serviceConfig` and then hands the configs off to systemd, which in turn logs a warning, ignores both lines, and runs your service with no memory limit and full access to `/home`.
-Improper config handling thus has clear repercussions for security.
+As it stands, [NixOS] accepts both mistakes in `serviceConfig` and then hands the configs off to systemd, which in turn logs only a warning, ignores both lines, and runs your service with no memory limit and full access to `/home`.
+Improper config handling can thus have clear repercussions for security.
 
 ## Usage
 
@@ -127,18 +128,19 @@ It currently generates these directives only for versions of systemd that are in
 The tests that use those directives have a sub-flake of their own, and you can run them with `nix flake check ./tests`.
 
 To add a version, put its hash in `schema/generate.nix` and run `nix run ./schema`.
+This repo also has a cron-scheduled CI job intended to add support for new versions of systemd as they arrive in Nixpkgs `master`.
 
 ## Limits
 
 * systemd.nix currently only checks units, not `.network` files or configs like `journald.conf`.
-  I would gladly consider adding support for those.
+  I would gladly consider adding support for those on demand.
 * It only partly checks a few values, such as mount options.
   That's because what counts as valid for some options, such as `bpf_delegate_attachments` and `mount_images`, depends on things that Nix can't see at evaluation time, like the kernel that the unit will run on.
   Those options are listed under `lib.schema.unchecked`.
 
 ## License
 
-[MIT](./LICENSE).
+systemd.nix is under the [MIT](./LICENSE) license.
 The files in `schema/` are generated from the source of systemd, which is mostly licensed under [LGPL-2.1-or-later][systemd-license].
 
 [directives]: https://www.freedesktop.org/software/systemd/man/latest/systemd.directives.html
