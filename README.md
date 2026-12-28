@@ -143,6 +143,12 @@ A weekly CI job looks for a new systemd version in the latest Nixpkgs on [FlakeH
   That's because what counts as valid for some options, such as `bpf_delegate_attachments` and `mount_images`, depends on things that Nix can't see at evaluation time, like the kernel that the unit will run on.
   Those options are listed under `lib.schema.unchecked`.
 
+## Related projects
+
+* systemd.nix isn't affiliated with systemd or NixOS.
+  I'm a long-time contributor to the Nix ecosystem who's just having fun, although I would welcome wider adoption.
+  systemd.nix uses systemd's own directive names and checks their values at evaluation time.
+
 ## License
 
 systemd.nix is under the [MIT](./LICENSE) license.
