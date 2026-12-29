@@ -108,6 +108,29 @@ let
         [ (quoteIfNeeded (escapeSpecifiers (toArg (lib.head a.argv)))) ] ++ map argument (lib.tail a.argv)
       );
 
+  # The path of a shell script, for ExecStart= and its relatives. Takes what
+  # writeShellApplication takes, so it's checked with shellcheck, and adds the
+  # everyday tools that NixOS puts on the PATH of its own services.
+  script =
+    {
+      pkgs,
+      runtimeInputs ? [ ],
+      ...
+    }@scriptArgs:
+    lib.getExe (
+      pkgs.writeShellApplication (
+        removeAttrs scriptArgs [ "pkgs" ]
+        // {
+          runtimeInputs = runtimeInputs ++ [
+            pkgs.coreutils
+            pkgs.findutils
+            pkgs.gnugrep
+            pkgs.gnused
+          ];
+        }
+      )
+    );
+
   # --- Values ---------------------------------------------------------------
 
   ok = v: {
@@ -483,6 +506,7 @@ let
       escapePath
       escapeSpecifiers
       exec
+      script
       checkDirective
       ;
     supportedVersions = schema.versions;

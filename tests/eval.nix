@@ -101,6 +101,34 @@ let
       expected = ''-/bin/echo "a b" $$HOME 50%% ";" "q\"uote" ""'';
     };
 
+    testScript = {
+      expr =
+        let
+          path = s.script {
+            inherit pkgs;
+            name = "hi";
+            text = "echo hi";
+          };
+        in
+        {
+          file = baseNameOf path;
+          # A plain path, so it can go through `exec` unchanged.
+          composes =
+            s.exec [
+              path
+              "50%"
+            ] == "${path} 50%%";
+          rejected = errorsOf "a.service" (service {
+            ExecStart = path;
+          });
+        };
+      expected = {
+        file = "hi";
+        composes = true;
+        rejected = [ ];
+      };
+    };
+
     testReportsEveryError = {
       expr = errorsOf "a.service" {
         Unit.Descriptoin = "x";

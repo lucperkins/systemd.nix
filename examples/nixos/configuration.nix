@@ -1,31 +1,26 @@
 # A NixOS machine that serves a page about itself. systemd.nix provides the
 # service and timer that write the page, and adjusts the nginx that NixOS sets up
 # to serve it.
-{ lib, pkgs, ... }:
-let
-  writeStatus = pkgs.writeShellApplication {
-    name = "write-status";
-    runtimeInputs = [
-      pkgs.coreutils
-      pkgs.systemd
-    ];
-    text = ''
-      {
-        echo "Updated $(date)"
-        echo
-        systemctl list-units --type=service --state=running --no-pager
-      } > "$STATE_DIRECTORY/index.txt"
-    '';
-  };
-in
+{ pkgs, ... }:
 {
-  systemd-nix = {
+  systemd-nix = { systemd, ... }: {
     units = {
       "status.service" = {
         Unit.Description = "Write the status page";
         Service = {
           Type = "oneshot";
-          ExecStart = lib.getExe writeStatus;
+          ExecStart = systemd.script {
+            inherit pkgs;
+            name = "write-status";
+            runtimeInputs = [ pkgs.systemd ];
+            text = ''
+              {
+                echo "Updated $(date)"
+                echo
+                systemctl list-units --type=service --state=running --no-pager
+              } > "$STATE_DIRECTORY/index.txt"
+            '';
+          };
           StateDirectory = "status";
           ProtectSystem = "strict";
           ProtectHome = true;

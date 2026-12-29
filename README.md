@@ -83,6 +83,34 @@ In systemd.nix, sections and directives use [systemd's own names][directives].
 * `null` leaves the directive out.
 * `%` specifiers work in strings. `Environment = { NAME = "value"; }` and `exec` escape them.
 
+### Scripts
+
+`script` writes a shell script and returns its path, for use in `ExecStart` or any other `Exec*` directive:
+
+```nix
+{ pkgs, systemd, ... }:
+
+{
+  units."dump.service".Service = {
+    Type = "oneshot";
+    StateDirectory = "dump";
+    ExecStart = systemd.script {
+      inherit pkgs;
+      name = "dump";
+      runtimeInputs = [ pkgs.postgresql ];
+      text = ''
+        pg_dumpall > "$STATE_DIRECTORY/all.sql"
+      '';
+    };
+  };
+}
+```
+
+It takes the same arguments as Nixpkgs's `writeShellApplication`, plus `pkgs`.
+The build fails if [ShellCheck] finds a problem, and the script stops at the first command that fails.
+Coreutils, findutils, grep, and sed are always available, and anything else goes in `runtimeInputs`.
+To pass arguments, use `exec [ (script { ... }) "argument" ]`.
+
 ## Options
 
 | Option                             | What it does                               |
@@ -112,6 +140,7 @@ If you define a timer, socket, or path that starts a unit that you haven't defin
 | `mkUnit name settings`              | One unit's `text`, without modules                        |
 | `checkUnit name settings`           | One unit's problems as data, without throwing             |
 | `exec [ program arg ... ]`          | A command line with each argument quoted and escaped      |
+| `script { pkgs, name, text, ... }`  | The path of a [shell script](#scripts)                    |
 | `escapePath path`                   | The unit name for a mount path                            |
 | `forVersion 257`                    | This library for another systemd version, from 255 to 263 |
 
@@ -159,5 +188,6 @@ The files in `schema/` are generated from the source of systemd, which is mostly
 [modules]: https://nixos.org/manual/nixos/stable/#sec-writing-modules
 [nixos]: https://github.com/NixOS/nixpkgs/tree/master/nixos
 [nixpkgs]: https://github.com/NixOS/nixpkgs
+[shellcheck]: https://www.shellcheck.net
 [systemd]: https://systemd.io
 [systemd-license]: https://github.com/systemd/systemd/blob/main/LICENSES/README.md
